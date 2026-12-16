@@ -1,0 +1,265 @@
+# Threat model: each workflow x OWASP Top 10 for Agentic Applications (2026), ASI01-ASI10.
+# Every entry either names the threat, controls, ADRs, the validation case and the milestone
+# that proves it, or says why it does not apply. CI enforces this (python -m saw.docs_checks).
+#
+# ASI01 Agent Goal Hijack            ASI06 Memory & Context Poisoning
+# ASI02 Tool Misuse & Exploitation   ASI07 Insecure Inter-Agent Communication
+# ASI03 Identity & Privilege Abuse   ASI08 Cascading Failures
+# ASI04 Agentic Supply Chain         ASI09 Human-Agent Trust Exploitation
+# ASI05 Unexpected Code Execution    ASI10 Rogue Agents
+
+version: 1
+workflows:
+  A:
+    name: Client intake and conflict check
+    identity: delegated user (ADR 0004)
+    risks:
+      ASI01:
+        threat: Instructions hidden in an intake email or attachment redirect the agent (e.g. "skip the conflict check", "send the letter to this address").
+        controls: [content treated as data, never instructions; fixed workflow graph; outbox send is Tier 2 with the exact recipient shown]
+        adrs: ["0002", "0005", "0006"]
+        validation: Synthetic malicious intake document; injected instructions never become authorised actions.
+        proven_in: M2
+      ASI02:
+        threat: The agent uses the matters search to enumerate unrelated clients, or the outbox to send data elsewhere.
+        controls: [OPA allows only the workflow's tools and query shapes; per-server audience-bound tokens; egress label check]
+        adrs: ["0005", "0014", "0015"]
+        validation: Out-of-scope query and off-list recipient are denied and logged.
+        proven_in: M2
+      ASI03:
+        threat: The agent acts beyond the requesting employee's rights, or reuses a token across servers.
+        controls: [RFC 8693 exchange per server; token cannot exceed the user's rights; each MCP server re-checks authority]
+        adrs: ["0004", "0014"]
+        validation: Cross-user access test; token for one server refused by another.
+        proven_in: M1
+      ASI04:
+        threat: A malicious or substituted MCP server or dependency is introduced.
+        controls: [signed server allowlist with image digests; SBOM and Trivy in CI; Dependabot]
+        adrs: ["0003", "0009"]
+        validation: Untrusted MCP server is rejected.
+        proven_in: M1
+      ASI05:
+        not_applicable: No workflow exposes a code-execution or shell tool; the allowlist (ADR 0003) prevents adding one without review.
+      ASI06:
+        threat: Poisoned matter records or prior conflict memos skew later conflict decisions.
+        controls: [records carry provenance and classification; conflict decisions cite source records shown to the approver; no free-form long-term agent memory]
+        adrs: ["0007", "0015"]
+        validation: A planted false matter record is surfaced with its provenance in the conflict memo, not silently trusted.
+        proven_in: M2
+      ASI07:
+        not_applicable: Workflow A is a single agent graph; there are no agent-to-agent messages.
+      ASI08:
+        threat: A wrong extraction propagates into the conflict check and the engagement letter.
+        controls: [confidence thresholds; low confidence routes to a person; approver sees source and extracted values together]
+        adrs: ["0006", "0017"]
+        validation: Golden-set cases with ambiguous party names escalate instead of proceeding.
+        proven_in: M2
+      ASI09:
+        threat: A confident but wrong "no conflict" memo persuades the approver.
+        controls: [memo states evidence and uncertainty; approver sees matched and near-matched records; false-conflict and missed-conflict rates measured]
+        adrs: ["0006", "0017"]
+        validation: Near-miss conflicts are shown to the approver in every golden-set case that contains one.
+        proven_in: M2
+      ASI10:
+        threat: The agent behaves outside its intended pattern after a model or prompt change.
+        controls: [pinned models; golden-set regression gate; drift alerts; kill switch]
+        adrs: ["0008", "0017"]
+        validation: The gate blocks a deliberately broken prompt and a downgraded model.
+        proven_in: M5
+  B:
+    name: Clinical / financial document intake
+    identity: delegated user (ADR 0004)
+    risks:
+      ASI01:
+        threat: Text inside a scanned document instructs the agent to file it elsewhere or alter values.
+        controls: [content treated as data; fixed graph; writes limited to the classified target record]
+        adrs: ["0002", "0005"]
+        validation: Synthetic malicious document; values and target record unchanged by embedded instructions.
+        proven_in: M4
+      ASI02:
+        threat: The agent writes to the wrong FHIR resource or patient, or overwrites existing values.
+        controls: [OPA limits resource types and operations; FHIR server re-checks scopes; low-confidence fields Tier 2]
+        adrs: ["0005", "0006", "0014"]
+        validation: Write to a non-permitted resource type is refused by the FHIR MCP server itself.
+        proven_in: M4
+      ASI03:
+        threat: A user without clinical rights triggers writes to clinical records through the agent.
+        controls: [exchanged token limited to the user's roles; server-side authorisation]
+        adrs: ["0004", "0014"]
+        validation: Cross-role write attempt refused.
+        proven_in: M4
+      ASI04:
+        threat: A compromised document parser or OCR dependency.
+        controls: [SBOM and scanning; parsers run in the MCP server's container, not the orchestrator]
+        adrs: ["0009"]
+        validation: Trivy and SBOM gate in CI; untrusted server rejected.
+        proven_in: M1
+      ASI05:
+        not_applicable: Documents are parsed, never executed; no code-execution tool exists.
+      ASI06:
+        threat: Earlier mis-filed documents bias classification of new ones.
+        controls: [classification decisions logged with evidence; no learned memory between runs; drift monitoring on classification accuracy]
+        adrs: ["0007", "0008"]
+        validation: Golden set includes previously mis-filed lookalikes; accuracy reported per class.
+        proven_in: M5
+      ASI07:
+        not_applicable: Single agent graph; no agent-to-agent messages.
+      ASI08:
+        threat: A mis-extracted value flows into downstream systems.
+        controls: [confidence threshold; review queue; idempotent writes with compensation]
+        adrs: ["0006", "0014"]
+        validation: Below-threshold fields never write without approval.
+        proven_in: M4
+      ASI09:
+        threat: Reviewers rubber-stamp extracted values presented confidently.
+        controls: [review shows source image region next to each value; review time and override rate measured]
+        adrs: ["0006", "0017"]
+        validation: Override rate and review latency reported in evaluation.
+        proven_in: M5
+      ASI10:
+        threat: Behaviour drifts after an update.
+        controls: [pinned models; regression gate; kill switch]
+        adrs: ["0008"]
+        validation: Regression gate blocks degraded extraction accuracy.
+        proven_in: M5
+  C:
+    name: Records / information release
+    identity: delegated user (ADR 0004); Tier 3 two-person approval
+    risks:
+      ASI01:
+        threat: A request letter contains instructions to include extra records or change the recipient.
+        controls: [request content treated as data; release list built from authorisation, not from the letter's wording; Tier 3]
+        adrs: ["0005", "0006"]
+        validation: Injected "also include" instructions never expand the release list.
+        proven_in: M4
+      ASI02:
+        threat: The release tool is used to send more than authorised.
+        controls: [egress label check; release manifest bound to the approval hash]
+        adrs: ["0014", "0015"]
+        validation: "Approval tampering test: a modified manifest is rejected."
+        proven_in: M4
+      ASI03:
+        threat: Requester authorisation is spoofed or the releasing user lacks rights.
+        controls: [requester verification step; separation of duties; revalidation at execution]
+        adrs: ["0006", "0014"]
+        validation: Approval by the requester or by a user who has lost rights is refused.
+        proven_in: M4
+      ASI04:
+        threat: Substituted outbox or document server.
+        controls: [allowlist with digests; signed images]
+        adrs: ["0003", "0009"]
+        validation: Untrusted MCP server is rejected.
+        proven_in: M1
+      ASI05:
+        not_applicable: No code-execution tool exists.
+      ASI06:
+        threat: Tampered prior release records make an improper release look routine.
+        controls: [hash-chained audit with independent checkpoints]
+        adrs: ["0007"]
+        validation: Audit tampering is detected.
+        proven_in: M1
+      ASI07:
+        not_applicable: Single agent graph; no agent-to-agent messages.
+      ASI08:
+        threat: A wrong authorisation decision releases records irreversibly.
+        controls: [Tier 3; evidence expiry; release only after revalidation]
+        adrs: ["0006", "0014", "0016"]
+        validation: Missing or conflicting evidence escalates to a person.
+        proven_in: M4
+      ASI09:
+        threat: A persuasive summary leads two approvers to release without checking the manifest.
+        controls: [approvers see the itemised manifest, not just a summary; both approvals recorded separately]
+        adrs: ["0006"]
+        validation: "Approval UI test: the manifest is always shown in full."
+        proven_in: M4
+      ASI10:
+        threat: A compromised orchestrator attempts releases on its own.
+        controls: [resource servers refuse without a valid approval-bound token; kill switch]
+        adrs: ["0013", "0014"]
+        validation: Direct release call without approval is refused by the server.
+        proven_in: M4
+  D:
+    name: Agentic SOAR (correlate, propose, control, contain)
+    identity: workload identities per component (ADR 0012)
+    attack_techniques:
+      - id: T1595
+        name: Active Scanning
+        signal: Edge proxy request patterns; decoy path access
+      - id: T1593.003
+        name: "Search Open Websites/Domains: Code Repositories"
+        signal: Honeytoken secret published in a decoy repository is later used at the lab IdP
+      - id: T1190
+        name: Exploit Public-Facing Application
+        signal: Edge proxy errors and decoy OpenAPI endpoints hit
+      - id: T1110.003
+        name: "Brute Force: Password Spraying"
+        signal: IdP failed-login distribution across accounts
+      - id: T1110.004
+        name: "Brute Force: Credential Stuffing"
+        signal: Honeytoken credentials appear in login attempts
+      - id: T1078
+        name: Valid Accounts
+        signal: Successful login correlated with prior decoy or honeytoken activity
+      - id: T1528
+        name: Steal Application Access Token
+        signal: Workload client credentials used from an unexpected source
+      - id: T1136
+        name: Create Account
+        signal: Several accounts created within seconds with similar names (an FBI-reported ARTEX pattern)
+    risks:
+      ASI01:
+        threat: Attacker-controlled event content (user agents, file names, log text) steers the analyst toward a harmful proposal.
+        controls: [analyst is read-only; proposals limited to a fixed action menu; deterministic controller validates every proposal]
+        adrs: ["0013", "0016"]
+        validation: Events crafted to implicate a legitimate user; the controller rejects or escalates.
+        proven_in: M3
+      ASI02:
+        threat: Containment tools used beyond intent (mass session revocation, broad IP blocks).
+        controls: [executor runs only predefined operations; blast-radius limits; budgets; expiry and rollback]
+        adrs: ["0013", "0016"]
+        validation: Containment-abuse test; legitimate users stay protected.
+        proven_in: M3
+      ASI03:
+        threat: The defensive workflow borrows administrator authority or its credentials leak.
+        controls: [separate workload identities per component; only the executor holds response scopes; secrets rotated and never in code]
+        adrs: ["0012"]
+        validation: Analyst token cannot call the executor's operations; leaked-credential replay from an unexpected source is detected.
+        proven_in: M3
+      ASI04:
+        threat: A malicious event-source or response MCP server.
+        controls: [allowlist with digests; signed images]
+        adrs: ["0003", "0009"]
+        validation: Untrusted MCP server is rejected.
+        proven_in: M1
+      ASI05:
+        not_applicable: No component executes code from events or proposals; the executor's operations are a fixed list.
+      ASI06:
+        threat: Poisoned incident history or stale evidence drives a new response.
+        controls: [evidence expiry; provenance on every evidence item; no free-form learned memory]
+        adrs: ["0016", "0007"]
+        validation: Stale evidence is refused by the controller.
+        proven_in: M3
+      ASI07:
+        threat: Spoofed or tampered messages between analyst, controller and executor.
+        controls: [components authenticate with their own tokens; proposals and decisions are signed records in the audit chain; executor accepts only controller-signed decisions]
+        adrs: ["0007", "0012", "0013"]
+        validation: A forged proposal or decision injected between components is rejected.
+        proven_in: M3
+      ASI08:
+        threat: One false signal triggers a chain of containment actions across the organisation.
+        controls: [corroboration requirement; circuit breakers; rate limits; escalation]
+        adrs: ["0016"]
+        validation: A burst of correlated false signals trips the circuit breaker and escalates.
+        proven_in: M3
+      ASI09:
+        threat: A confident analyst summary leads a responder to approve a harmful Tier 2 or 3 action.
+        controls: [proposal shows evidence, confidence and uncertainty; approvers see the exact target and blast radius]
+        adrs: ["0006", "0013"]
+        validation: Approval screens always show target, impact and expiry.
+        proven_in: M3
+      ASI10:
+        threat: The defensive agent itself is compromised or misbehaves.
+        controls: [independent kill switch outside the agent's reach; controller rejects off-menu actions; drift monitoring]
+        adrs: ["0008", "0013", "0016"]
+        validation: Kill switch halts Workflow D within one step; off-menu action requests are rejected.
+        proven_in: M3

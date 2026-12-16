@@ -1,0 +1,44 @@
+# Secure Enterprise Agentic AI — Governed Business Automation & Machine-Speed Cyber Defense
+
+`secure-agentic-workflows` · Sugarhill Consultants · Status: **Milestone 0 (design and decisions)**
+
+A reference implementation of enterprise agentic AI in two domains that share one governance platform:
+
+- **Business operations:** agents that do regulated back-office work: client intake and conflict checks, clinical/financial document intake (FHIR), and controlled records release.
+- **Agentic SOAR:** AI-assisted security orchestration and response with policy-governed containment, built for AI-enabled attacks that move at machine speed.
+
+> Agents operate under explicitly authorized human-delegated or workload identities, with least-privilege permissions, policy-as-code enforcement, risk-based approval, and independently verifiable audit evidence.
+
+## What's here now (Milestone 0)
+
+| Document | What it is |
+|---|---|
+| [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) | Scope, architecture, milestones, evaluation plan |
+| [docs/decisions/](docs/decisions/README.md) | 17 architecture decision records |
+| [docs/threat-model.yaml](docs/threat-model.yaml) | Every workflow × OWASP Top 10 for Agentic Applications (ASI01–ASI10), plus the MITRE ATT&CK techniques Workflow D defends against |
+| [docs/sources.md](docs/sources.md) | Each external claim, whether it was verified in the original source, and corrections |
+| [docs/lab-budget.md](docs/lab-budget.md) | Where the local lab runs and its memory budget |
+| [docs/incidents.md](docs/incidents.md) | Incidents found while building, with root cause and fix |
+
+**The design documents are tested like code.** CI fails if an ADR is missing a section or a number, if any workflow lacks an entry for any OWASP agentic risk, if a control cites an ADR that doesn't exist, or if a control isn't tied to the milestone that proves it:
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev]'
+make check      # docs checks + tests + lint
+```
+
+## Milestones
+
+| | Scope | Status |
+|---|---|---|
+| M0 | Decisions, threat model, claim verification, CI | **This commit** |
+| M1 | Enterprise control plane: identity (delegated and workload), OPA, approvals, audit, classification, durable execution | Next |
+| M2 | Workflow A end to end (first public demo) | |
+| M3 | Workflow D: Agentic SOAR with deception and governed containment | |
+| M4 | Workflows B and C (FHIR intake, records release) | |
+| M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | |
+
+## Ground rules
+
+Synthetic data only · the agent proposes, deterministic controls and people decide · no compliance claims, only mapped evidence · detect and slow attackers, never hack back · no offensive frameworks or autonomous attacker agents · results reported with variability, limits and residual risk. Full text: [ADR 0001](docs/decisions/0001-ground-rules.md).
