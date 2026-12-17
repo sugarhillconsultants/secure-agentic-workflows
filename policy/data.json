@@ -1,0 +1,68 @@
+{
+  "classes": {"public": 0, "internal": 1, "confidential": 2, "restricted": 3},
+  "workflows": {
+    "A": {"identity": "user"},
+    "B": {"identity": "user"},
+    "C": {"identity": "user"},
+    "D": {"identity": "workload"}
+  },
+  "roles": {
+    "paralegal": {
+      "A": ["matters.search", "documents.read", "llm.complete", "outbox.draft", "outbox.send"]
+    },
+    "attorney": {
+      "A": ["matters.search", "documents.read", "llm.complete", "outbox.draft", "outbox.send", "matters.open"]
+    },
+    "records_clerk": {
+      "B": ["documents.read", "llm.complete", "fhir.read", "fhir.write"]
+    },
+    "clinician": {
+      "B": ["documents.read", "llm.complete", "fhir.read", "fhir.write"]
+    },
+    "records_officer": {
+      "C": ["records.read", "documents.read", "llm.complete", "release.prepare", "release.send"]
+    },
+    "soc_analyst_agent": {
+      "D": ["events.read", "incident.read", "llm.complete"]
+    },
+    "soc_controller_agent": {
+      "D": ["events.read", "incident.read"]
+    },
+    "soc_executor_agent": {
+      "D": [
+        "incident.create", "monitoring.increase", "honeytoken.disable", "lab.restrict",
+        "edge.block_address", "idp.revoke_sessions", "idp.disable_identity",
+        "service.interrupt", "policy.change"
+      ]
+    }
+  },
+  "tools": {
+    "matters.search": {"tier": 1},
+    "matters.open": {"tier": 2},
+    "documents.read": {"tier": 1},
+    "records.read": {"tier": 1},
+    "llm.complete": {"tier": 1, "model_routing": true},
+    "outbox.draft": {"tier": 1},
+    "outbox.send": {"tier": 2, "egress": "party"},
+    "fhir.read": {"tier": 1},
+    "fhir.write": {"tier": 2, "confidence_auto": 0.9},
+    "release.prepare": {"tier": 1},
+    "release.send": {"tier": 3, "egress": "authorized_requester"},
+    "events.read": {"tier": 1},
+    "incident.read": {"tier": 1},
+    "incident.create": {"tier": 1},
+    "monitoring.increase": {"tier": 1},
+    "honeytoken.disable": {"tier": 1, "containment": true},
+    "lab.restrict": {"tier": 1, "containment": true, "needs_expiry": true},
+    "edge.block_address": {"tier": 2, "containment": true, "needs_expiry": true},
+    "idp.revoke_sessions": {"tier": 2, "containment": true, "privileged_tier": 3},
+    "idp.disable_identity": {"tier": 2, "containment": true, "privileged_tier": 3},
+    "service.interrupt": {"tier": 3, "containment": true},
+    "policy.change": {"tier": 3, "containment": true}
+  },
+  "limits": {
+    "evidence_max_age_s": 900,
+    "max_expiry_s": 3600,
+    "auto_containment_min_signals": 2
+  }
+}

@@ -33,7 +33,7 @@ make check      # docs checks + tests + lint
 | | Scope | Status |
 |---|---|---|
 | M0 | Decisions, threat model, claim verification, CI | Done ([evidence](docs/evidence/m0.md)) |
-| M1 | Enterprise control plane, in three patches: **M1a** audit chain, approvals, outbox (this patch) · M1b OPA policies · M1c Keycloak identities, MCP servers, Compose | **In progress** |
+| M1 | Enterprise control plane, in three patches: **M1a** audit chain, approvals, outbox (done) · **M1b** OPA policies (this patch) · M1c Keycloak identities, MCP servers, Compose | **In progress** |
 | M2 | Workflow A end to end (first public demo) | |
 | M3 | Workflow D: Agentic SOAR with deception and governed containment | |
 | M4 | Workflows B and C (FHIR intake, records release) | |
@@ -46,6 +46,19 @@ make check      # docs checks + tests + lint
 | `saw.audit` | Hash-chained audit log with independent checkpoints: edits, deletions, truncation and even a consistent whole-chain rewrite are detected | 6 |
 | `saw.approvals` | Approvals bound to the exact action's hash; expiring, single-use, tiered (1/2/3), separation of duties, rights revalidated at execution | 11 |
 | `saw.outbox` | Transactional outbox and idempotent receiver: state and side effects commit together, and a crash after sending never doubles an action | 5 |
+
+## Policy (M1b)
+
+`policy/` holds the policy decision point (OPA/Rego) asked before every tool call. It returns allow or deny with reasons, and the approval tier. The permission table (`policy/data.json`) says which role may use which tool in which workflow; the rules apply data classification, model routing, egress limits and containment safety.
+
+- **38 Rego unit tests** (96.6% coverage), readable as the policy's specification.
+- **Differential test:** an independent Python oracle, written from the ADRs, agrees with OPA on all 62,100 combinations. It found three fail-open bugs before they shipped ([incident #4](docs/incidents.md)).
+- **Fail-closed guard:** CI rejects any policy that negates `input` directly.
+
+```bash
+make opa      # download OPA and verify its checksum
+make policy   # format, strict check, tests, coverage gate
+```
 
 ## Ground rules
 

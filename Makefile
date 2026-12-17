@@ -1,4 +1,15 @@
-.PHONY: install check docs test lint sbom scan
+.PHONY: install check docs test lint policy opa sbom scan
+
+# OPA is downloaded from the official GitHub release and verified against a pinned checksum
+# (ADR 0009). The checksums below were taken from the release's .sha256 files.
+OPA_VERSION := v1.23.3
+OPA_SHA256_linux_amd64  := eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c
+OPA_SHA256_darwin_arm64 := 25bb390076004088c21f5f8ecf99ff75f3d7510a208217301d8d009bc7d384f1
+OPA_OS   := $(shell uname -s | tr A-Z a-z)
+OPA_ARCH := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+OPA_ASSET := opa_$(OPA_OS)_$(OPA_ARCH)_static
+OPA_SHA := $(OPA_SHA256_$(OPA_OS)_$(OPA_ARCH))
+OPA := .bin/opa
 
 install:
 	pip install -e '.[dev]'
@@ -13,7 +24,22 @@ lint:
 	ruff check .
 	ruff format --check .
 
-check: docs test lint
+check: docs policy test lint
+
+opa: $(OPA)
+
+$(OPA):
+	@test -n "$(OPA_SHA)" || { echo "no pinned OPA checksum for $(OPA_OS)/$(OPA_ARCH); add one to the Makefile"; exit 1; }
+	mkdir -p .bin
+	curl -sSfL -o .bin/opa.download https://github.com/open-policy-agent/opa/releases/download/$(OPA_VERSION)/$(OPA_ASSET)
+	echo "$(OPA_SHA)  .bin/opa.download" | (sha256sum -c - 2>/dev/null || shasum -a 256 -c -)
+	chmod +x .bin/opa.download && mv .bin/opa.download $(OPA)
+
+policy: $(OPA)
+	$(OPA) fmt --fail --list policy
+	$(OPA) check --strict policy
+	$(OPA) test policy
+	@$(OPA) test --coverage --threshold 95 policy > /dev/null && echo "policy coverage >= 95%"
 
 # Local equivalents of the CI security job (need syft and trivy installed: brew install syft trivy)
 sbom:
