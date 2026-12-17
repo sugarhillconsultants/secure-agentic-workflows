@@ -1,6 +1,6 @@
 # Secure Enterprise Agentic AI — Governed Business Automation & Machine-Speed Cyber Defense
 
-`secure-agentic-workflows` · Sugarhill Consultants · Status: **Milestone 0 (design and decisions)**
+`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 1 in progress**
 
 A reference implementation of enterprise agentic AI in two domains that share one governance platform:
 
@@ -32,12 +32,20 @@ make check      # docs checks + tests + lint
 
 | | Scope | Status |
 |---|---|---|
-| M0 | Decisions, threat model, claim verification, CI | **This commit** |
-| M1 | Enterprise control plane: identity (delegated and workload), OPA, approvals, audit, classification, durable execution | Next |
+| M0 | Decisions, threat model, claim verification, CI | Done ([evidence](docs/evidence/m0.md)) |
+| M1 | Enterprise control plane, in three patches: **M1a** audit chain, approvals, outbox (this patch) · M1b OPA policies · M1c Keycloak identities, MCP servers, Compose | **In progress** |
 | M2 | Workflow A end to end (first public demo) | |
 | M3 | Workflow D: Agentic SOAR with deception and governed containment | |
 | M4 | Workflows B and C (FHIR intake, records release) | |
 | M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | |
+
+## Control-plane core (M1a)
+
+| Module | What it guarantees | Tests |
+|---|---|---|
+| `saw.audit` | Hash-chained audit log with independent checkpoints: edits, deletions, truncation and even a consistent whole-chain rewrite are detected | 6 |
+| `saw.approvals` | Approvals bound to the exact action's hash; expiring, single-use, tiered (1/2/3), separation of duties, rights revalidated at execution | 11 |
+| `saw.outbox` | Transactional outbox and idempotent receiver: state and side effects commit together, and a crash after sending never doubles an action | 5 |
 
 ## Ground rules
 

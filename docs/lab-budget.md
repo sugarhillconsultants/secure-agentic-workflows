@@ -5,7 +5,9 @@ Development machine: MacBook Pro, Apple M3 Max, 64 GB unified memory.
 ## Where things run
 
 - **Containers** run in Docker Desktop's Linux VM. Docker on macOS cannot use the Apple GPU.
-- **The local model runs on the host**, not in Docker: Ollama serving Qwen2.5-7B-Instruct with Metal acceleration. Containers reach it at `host.docker.internal:11434` through the LLM gateway. vLLM stays the EKS serving target (ADR 0008).
+- **The local model runs on the host**, not in the Docker VM: Docker Model Runner serving Qwen2.5-7B-Instruct (`ai/qwen2.5`) with Metal acceleration. Containers reach it at `http://model-runner.docker.internal/engines/v1` through the LLM gateway. vLLM stays the EKS serving target (ADR 0008).
+- Docker Desktop VM set to 8 CPUs, 15.8 GiB RAM, 3 GiB swap (confirmed 2026-12-16).
+- `scripts/pull-watch.sh` pulls the model with a status line every few seconds, so a slow or stalled download is visible.
 
 ## Memory budget (planned; measured figures replace these at the end of each milestone)
 
@@ -23,10 +25,10 @@ Development machine: MacBook Pro, Apple M3 Max, 64 GB unified memory.
 | HAPI FHIR | M4 | 2.0 GB |
 | Prometheus, Grafana, Tempo | M1 / M5 | 1.5 GB |
 | **Docker subtotal (all milestones)** | | **~8.7 GB** |
-| Ollama + Qwen2.5-7B-Instruct (Q4_K_M) on the host | M1 | ~6 GB |
+| Docker Model Runner + Qwen2.5-7B-Instruct (4-bit) on the host | M1 | ~6 GB |
 | **Total** | | **~15 GB** |
 
-Recommended Docker Desktop allocation: **16 GB memory, 8 CPUs**. That leaves ample headroom on a 64 GB machine. A larger local model (e.g. a 14B variant) also fits if the evaluation shows the 7B model is the bottleneck, but EKS parity favours the 7B.
+Docker Desktop allocation: **16 GB memory, 8 CPUs** (set). That leaves ample headroom on a 64 GB machine. A larger local model (e.g. a 14B variant) also fits if the evaluation shows the 7B model is the bottleneck, but EKS parity favours the 7B.
 
 ## Checks at the end of each milestone
 
