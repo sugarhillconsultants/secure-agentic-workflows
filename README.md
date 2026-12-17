@@ -1,6 +1,6 @@
 # Secure Enterprise Agentic AI — Governed Business Automation & Machine-Speed Cyber Defense
 
-`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 1 in progress**
+`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 1 done; Milestone 2 next**
 
 A reference implementation of enterprise agentic AI in two domains that share one governance platform:
 
@@ -33,8 +33,8 @@ make check      # docs checks + tests + lint
 | | Scope | Status |
 |---|---|---|
 | M0 | Decisions, threat model, claim verification, CI | Done ([evidence](docs/evidence/m0.md)) |
-| M1 | Enterprise control plane, in three patches: **M1a** audit chain, approvals, outbox (done) · **M1b** OPA policies (done) · **M1c-1** identity and policy lab (done, 11/11 live) · **M1c-2** MCP servers, crash recovery (this patch) | **In progress** |
-| M2 | Workflow A end to end (first public demo) | |
+| M1 | Enterprise control plane: audit chain, approvals, outbox · OPA policies · identity and policy lab · MCP servers, exactly-once, crash recovery | **Done**: 17/17 live checks, 79 tests in CI ([evidence](docs/evidence/m1.md)) |
+| M2 | Workflow A end to end (first public demo) | Next |
 | M3 | Workflow D: Agentic SOAR with deception and governed containment | |
 | M4 | Workflows B and C (FHIR intake, records release) | |
 | M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | |
@@ -69,7 +69,7 @@ pip install -e '.[dev]'   # adds PyJWT for the token verifier
 make lab-up               # create lab/.env, check pins, start and wait until healthy
 make lab-bootstrap        # passwords, per-server audience scopes, service-account roles
 make lab-smoke            # 17 end-to-end checks: identity, policy, MCP servers, exactly-once
-make lab-down             # stop (make lab-reset also deletes the lab's data)
+make lab-down             # stop; data persists (make lab-reset deletes it)
 ```
 
 ## MCP servers (M1c-2)

@@ -152,3 +152,9 @@ def test_every_locked_package_carries_hashes():
         if ln and not ln.startswith((" ", "#")):
             assert ln.rstrip().endswith("\\"), f"no hashes for: {ln}"
             assert "--hash=sha256:" in lines[i + 1], f"no hashes for: {ln}"
+
+
+def test_keycloak_state_persists_in_a_named_volume():
+    vols = COMPOSE["services"]["keycloak"]["volumes"]
+    assert "kcdata:/opt/keycloak/data" in vols
+    assert "kcdata" in COMPOSE["volumes"]

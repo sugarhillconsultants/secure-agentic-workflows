@@ -79,7 +79,7 @@ lab-lock:
 lab-down:
 	$(COMPOSE) down
 
-# Removes the lab's data volume too (Keycloak re-imports the realm on next start).
+# Removes the lab's data volumes too (Postgres data and Keycloak state; the realm is re-imported).
 lab-reset:
 	$(COMPOSE) down -v
 	rm -f lab/.secrets.json

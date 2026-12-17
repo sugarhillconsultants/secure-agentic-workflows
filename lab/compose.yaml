@@ -33,6 +33,9 @@ services:
       KC_HEALTH_ENABLED: "true"
     ports: ["127.0.0.1:8080:8080"]
     volumes:
+      # Keycloak's lab database lives under /opt/keycloak/data: a named volume keeps realm state,
+      # passwords and client secrets across lab-down/lab-up (make lab-reset clears it).
+      - kcdata:/opt/keycloak/data
       - ./keycloak/realm-saw.json:/opt/keycloak/data/import/realm-saw.json:ro
     healthcheck:
       # The image has no curl; bash can speak HTTP to the management port.
@@ -96,3 +99,4 @@ services:
 
 volumes:
   pgdata:
+  kcdata:
