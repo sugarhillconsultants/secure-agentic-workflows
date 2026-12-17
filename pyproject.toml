@@ -9,7 +9,7 @@ description = "Secure Enterprise Agentic AI: governed business automation and ma
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-dependencies = ["pyyaml>=6.0"]
+dependencies = ["pyyaml>=6.0", "pyjwt[crypto]>=2.9"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]

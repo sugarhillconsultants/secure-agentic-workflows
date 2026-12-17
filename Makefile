@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-pins lab-up lab-bootstrap lab-smoke lab-down lab-reset
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -47,3 +47,29 @@ sbom:
 
 scan:
 	trivy fs --scanners vuln,secret,misconfig --exit-code 1 --severity HIGH,CRITICAL .
+
+# ---------------------------------------------------------------- local lab (M1c)
+COMPOSE := docker compose -f lab/compose.yaml --env-file lab/.env
+
+lab-env:
+	python lab/labctl.py env
+
+lab-pins:
+	python lab/labctl.py pins
+
+lab-up: lab-env lab-pins
+	$(COMPOSE) up -d --wait
+
+lab-bootstrap:
+	python lab/labctl.py bootstrap
+
+lab-smoke:
+	python lab/labctl.py smoke
+
+lab-down:
+	$(COMPOSE) down
+
+# Removes the lab's data volume too (Keycloak re-imports the realm on next start).
+lab-reset:
+	$(COMPOSE) down -v
+	rm -f lab/.secrets.json

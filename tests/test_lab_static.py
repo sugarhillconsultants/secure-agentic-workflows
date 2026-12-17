@@ -1,0 +1,92 @@
+"""Security properties of the lab configuration, checked in CI without running Docker."""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+LAB = ROOT / "lab"
+COMPOSE = yaml.safe_load((LAB / "compose.yaml").read_text())
+REALM = json.loads((LAB / "keycloak" / "realm-saw.json").read_text())
+CLIENTS = {c["clientId"]: c for c in REALM["clients"]}
+
+spec = importlib.util.spec_from_file_location("labctl", LAB / "labctl.py")
+labctl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(labctl)
+
+
+def test_every_image_pinned_by_digest_and_matches_lock():
+    assert labctl.check_compose_pins() == []
+    assert len(COMPOSE["services"]) == 3
+
+
+def test_every_port_binds_to_localhost_only():
+    for name, svc in COMPOSE["services"].items():
+        for port in svc.get("ports", []):
+            assert str(port).startswith("127.0.0.1:"), f"{name} exposes {port}"
+
+
+def test_no_secrets_committed_in_compose_or_realm():
+    for name, svc in COMPOSE["services"].items():
+        for k, v in (svc.get("environment") or {}).items():
+            if "PASSWORD" in k:
+                assert str(v).startswith("${"), f"{name}.{k} must come from lab/.env"
+    text = (LAB / "keycloak" / "realm-saw.json").read_text()
+    assert '"secret"' not in text and '"credentials"' not in text
+
+
+def test_only_the_orchestrator_may_exchange_tokens():
+    enabled = {
+        cid
+        for cid, c in CLIENTS.items()
+        if c.get("attributes", {}).get("standard.token.exchange.enabled") == "true"
+    }
+    assert enabled == {"orchestrator"}
+
+
+def test_orchestrator_is_confidential_and_has_no_service_account():
+    o = CLIENTS["orchestrator"]
+    assert o["publicClient"] is False and o["serviceAccountsEnabled"] is False
+
+
+def test_resource_servers_cannot_obtain_tokens():
+    for cid in ("mcp-matters", "mcp-idp"):
+        c = CLIENTS[cid]
+        assert not any(
+            c[f]
+            for f in (
+                "standardFlowEnabled",
+                "implicitFlowEnabled",
+                "directAccessGrantsEnabled",
+                "serviceAccountsEnabled",
+            )
+        )
+
+
+def test_workloads_use_client_credentials_only():
+    for cid in ("soc-analyst", "soc-executor"):
+        c = CLIENTS[cid]
+        assert c["serviceAccountsEnabled"] is True
+        assert not any(
+            c[f]
+            for f in ("standardFlowEnabled", "implicitFlowEnabled", "directAccessGrantsEnabled")
+        )
+
+
+def test_audience_scopes_never_let_the_orchestrator_reach_identity_admin():
+    assert labctl.AUDIENCE_SCOPES["mcp-idp"] == ["soc-executor"]
+    assert "orchestrator" not in labctl.AUDIENCE_SCOPES["mcp-idp"]
+
+
+def test_realm_has_no_custom_client_scopes():
+    """Defining clientScopes in an import can replace Keycloak's built-ins (basic, roles)."""
+    assert "clientScopes" not in REALM
+
+
+def test_every_lab_user_has_exactly_one_role_from_the_policy():
+    policy_roles = set(json.loads((ROOT / "policy" / "data.json").read_text())["roles"])
+    for u in REALM["users"]:
+        assert len(u["realmRoles"]) == 1 and u["realmRoles"][0] in policy_roles
+    assert set(labctl.SERVICE_ACCOUNT_ROLES.values()) <= policy_roles

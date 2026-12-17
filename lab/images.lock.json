@@ -1,0 +1,12 @@
+{
+  "_comment": "Pinned multi-platform index digests (verified twice on 2026-12-17: pull output and docker image inspect). The lab refuses to start if compose.yaml drifts from these.",
+  "images": {
+    "quay.io/keycloak/keycloak:26.8.3": "sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222",
+    "openpolicyagent/opa:1.23.3-static": "sha256:897ef5d4b6620fdefbf24cc2bcb82d1fddc66d0f89235f4ca723710b722323a2",
+    "postgres:17-alpine": "sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428",
+    "python:3.12-slim": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+  },
+  "model": {
+    "ai/qwen2.5": "sha256:d23f1d398f07505076f12ed79161f3b70ff07f020a93513e39cf1ad8ecee7113"
+  }
+}

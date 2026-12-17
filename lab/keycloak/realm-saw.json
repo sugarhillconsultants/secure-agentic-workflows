@@ -1,0 +1,197 @@
+{
+  "realm": "saw",
+  "displayName": "Secure Agentic Workflows (synthetic lab)",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "bruteForceProtected": true,
+  "registrationAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "paralegal",
+        "description": "synthetic lab role"
+      },
+      {
+        "name": "attorney",
+        "description": "synthetic lab role"
+      },
+      {
+        "name": "records_clerk",
+        "description": "synthetic lab role"
+      },
+      {
+        "name": "clinician",
+        "description": "synthetic lab role"
+      },
+      {
+        "name": "records_officer",
+        "description": "synthetic lab role"
+      },
+      {
+        "name": "soc_analyst_agent",
+        "description": "synthetic lab role"
+      },
+      {
+        "name": "soc_controller_agent",
+        "description": "synthetic lab role"
+      },
+      {
+        "name": "soc_executor_agent",
+        "description": "synthetic lab role"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@lab.example",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Lab",
+      "realmRoles": [
+        "paralegal"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@lab.example",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Lab",
+      "realmRoles": [
+        "attorney"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "email": "carol@lab.example",
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "Lab",
+      "realmRoles": [
+        "attorney"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "dana",
+      "enabled": true,
+      "email": "dana@lab.example",
+      "emailVerified": true,
+      "firstName": "Dana",
+      "lastName": "Lab",
+      "realmRoles": [
+        "records_clerk"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "erin",
+      "enabled": true,
+      "email": "erin@lab.example",
+      "emailVerified": true,
+      "firstName": "Erin",
+      "lastName": "Lab",
+      "realmRoles": [
+        "clinician"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "frank",
+      "enabled": true,
+      "email": "frank@lab.example",
+      "emailVerified": true,
+      "firstName": "Frank",
+      "lastName": "Lab",
+      "realmRoles": [
+        "records_officer"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "grace",
+      "enabled": true,
+      "email": "grace@lab.example",
+      "emailVerified": true,
+      "firstName": "Grace",
+      "lastName": "Lab",
+      "realmRoles": [
+        "records_officer"
+      ],
+      "requiredActions": []
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "orchestrator",
+      "name": "Agent orchestrator (acts for employees)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "attributes": {
+        "standard.token.exchange.enabled": "true"
+      }
+    },
+    {
+      "clientId": "mcp-matters",
+      "name": "MCP server: matters (Workflow A resource server)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "mcp-idp",
+      "name": "MCP server: identity admin (Workflow D resource server)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "soc-analyst",
+      "name": "Workflow D analyst (workload identity, read-only)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "soc-executor",
+      "name": "Workflow D executor (workload identity, response scopes)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ]
+}

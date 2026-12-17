@@ -7,3 +7,6 @@ dist/
 build/
 sbom*.json
 .bin/
+lab/.env
+lab/.secrets.json
+lab/out/

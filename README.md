@@ -33,7 +33,7 @@ make check      # docs checks + tests + lint
 | | Scope | Status |
 |---|---|---|
 | M0 | Decisions, threat model, claim verification, CI | Done ([evidence](docs/evidence/m0.md)) |
-| M1 | Enterprise control plane, in three patches: **M1a** audit chain, approvals, outbox (done) · **M1b** OPA policies (this patch) · M1c Keycloak identities, MCP servers, Compose | **In progress** |
+| M1 | Enterprise control plane, in three patches: **M1a** audit chain, approvals, outbox (done) · **M1b** OPA policies (done) · **M1c-1** identity and policy lab (this patch) · M1c-2 MCP servers, crash recovery | **In progress** |
 | M2 | Workflow A end to end (first public demo) | |
 | M3 | Workflow D: Agentic SOAR with deception and governed containment | |
 | M4 | Workflows B and C (FHIR intake, records release) | |
@@ -58,6 +58,18 @@ make check      # docs checks + tests + lint
 ```bash
 make opa      # download OPA and verify its checksum
 make policy   # format, strict check, tests, coverage gate
+```
+
+## Local lab (M1c-1)
+
+Postgres, Keycloak and OPA in Docker Compose, each pinned by digest and bound to localhost. Keycloak holds a synthetic organisation: seven employees, the orchestrator (the only client allowed to exchange tokens), two MCP resource servers, and two Workflow D workload identities.
+
+```bash
+pip install -e '.[dev]'   # adds PyJWT for the token verifier
+make lab-up               # create lab/.env, check pins, start and wait until healthy
+make lab-bootstrap        # passwords, per-server audience scopes, service-account roles
+make lab-smoke            # 11 end-to-end checks of the identity and policy guarantees
+make lab-down             # stop (make lab-reset also deletes the lab's data)
 ```
 
 ## Ground rules
