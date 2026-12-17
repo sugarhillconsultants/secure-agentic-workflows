@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan lab-env lab-pins lab-up lab-bootstrap lab-smoke lab-down lab-reset
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-down lab-reset
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -57,7 +57,10 @@ lab-env:
 lab-pins:
 	python lab/labctl.py pins
 
-lab-up: lab-env lab-pins
+lab-preflight:
+	python lab/labctl.py preflight
+
+lab-up: lab-env lab-preflight lab-pins
 	$(COMPOSE) up -d --wait
 
 lab-bootstrap:

@@ -10,7 +10,8 @@ services:
       POSTGRES_USER: saw
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make lab-env}
       POSTGRES_DB: saw
-    ports: ["127.0.0.1:5432:5432"]
+    # Host port 15432, not 5432: the developer's own Postgres often holds 5432 (incident #5).
+    ports: ["127.0.0.1:${LAB_POSTGRES_PORT:-15432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U saw -d saw"]

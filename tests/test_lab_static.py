@@ -90,3 +90,29 @@ def test_every_lab_user_has_exactly_one_role_from_the_policy():
     for u in REALM["users"]:
         assert len(u["realmRoles"]) == 1 and u["realmRoles"][0] in policy_roles
     assert set(labctl.SERVICE_ACCOUNT_ROLES.values()) <= policy_roles
+
+
+def test_postgres_host_port_is_not_the_default():
+    ports = COMPOSE["services"]["postgres"]["ports"]
+    assert ports == ["127.0.0.1:${LAB_POSTGRES_PORT:-15432}:5432"]
+
+
+def test_preflight_detects_a_busy_port_and_accepts_a_free_one():
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        busy = s.getsockname()[1]
+        assert labctl.port_free(busy) is False
+    assert labctl.port_free(busy) is True  # released
+
+
+def test_preflight_ignores_ports_the_lab_already_holds(monkeypatch, capsys):
+    monkeypatch.setattr(labctl, "lab_ports", lambda: {"postgres": 1, "keycloak": 2, "opa": 3})
+    monkeypatch.setattr(labctl, "_lab_published_ports", lambda: {1, 2, 3})
+    assert labctl.cmd_preflight() == 0
+    monkeypatch.setattr(labctl, "_lab_published_ports", lambda: set())
+    monkeypatch.setattr(labctl, "port_free", lambda p: p != 1)
+    assert labctl.cmd_preflight() == 1
+    assert "LAB_POSTGRES_PORT" in capsys.readouterr().out
