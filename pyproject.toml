@@ -9,7 +9,13 @@ description = "Secure Enterprise Agentic AI: governed business automation and ma
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-dependencies = ["pyyaml>=6.0", "pyjwt[crypto]>=2.9"]
+dependencies = [
+    "pyyaml>=6.0",
+    "pyjwt[crypto]>=2.9",
+    "mcp>=2.3,<3",
+    "psycopg[binary]>=3.2",
+    "uvicorn>=0.30",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
@@ -28,3 +34,7 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S"]
 ignore = ["S101"]  # assert is fine in tests and in the docs checker's internal invariants
+
+[tool.ruff.lint.per-file-ignores]
+# Tests: names like token_id are not passwords; subprocess runs this repo's own OPA binary.
+"tests/*" = ["S105", "S106", "S107", "S603"]

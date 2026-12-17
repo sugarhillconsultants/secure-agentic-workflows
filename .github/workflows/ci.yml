@@ -12,6 +12,20 @@ jobs:
   checks:
     name: docs checks, tests, lint
     runs-on: ubuntu-latest
+    services:
+      # Real Postgres for the MCP server integration tests (same image digest as the lab).
+      postgres:
+        image: postgres:17-alpine@sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428
+        env:
+          POSTGRES_USER: saw
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: saw
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U saw -d saw" --health-interval 5s
+          --health-timeout 3s --health-retries 20
+    env:
+      SAW_TEST_PG: postgresql://saw:ci-only-not-a-secret@127.0.0.1:5432/saw
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

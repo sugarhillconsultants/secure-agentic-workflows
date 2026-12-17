@@ -4,7 +4,8 @@
     python lab/labctl.py preflight   check the lab's localhost ports are free (or already the lab's)
     python lab/labctl.py pins        refuse to run if images or the model drift from the lock
     python lab/labctl.py bootstrap   configure Keycloak via its admin API (idempotent)
-    python lab/labctl.py smoke       prove the identity and policy guarantees end to end
+    python lab/labctl.py smoke       prove the identity, policy and server guarantees end to end
+    python lab/labctl.py crash       kill the orchestrator mid-action; prove exactly-once
 
 Standard library only for HTTP, so it runs before anything else is installed (except the
 token verifier, which is this repo's own saw.tokens).
@@ -132,6 +133,8 @@ def lab_ports() -> dict[str, int]:
         "postgres": int(env.get("LAB_POSTGRES_PORT", 15432)),
         "keycloak": 8080,  # fixed: it is part of the token issuer URL
         "opa": 8181,
+        "mcp-matters": 8701,
+        "mcp-idp": 8702,
     }
 
 
@@ -192,10 +195,20 @@ def cmd_preflight() -> int:
 
 
 def compose_images() -> list[str]:
+    """Images pulled from registries. Services we build are checked via their Dockerfile."""
     import yaml
 
     compose = yaml.safe_load((LAB / "compose.yaml").read_text())
-    return [svc["image"] for svc in compose["services"].values()]
+    images = [svc["image"] for svc in compose["services"].values() if "build" not in svc]
+    for svc in compose["services"].values():
+        if "build" in svc:
+            dockerfile = ROOT / svc["build"]["dockerfile"]
+            images += [
+                line.split()[1]
+                for line in dockerfile.read_text().splitlines()
+                if line.startswith("FROM ")
+            ]
+    return images
 
 
 def check_compose_pins() -> list[str]:
@@ -346,6 +359,88 @@ def cmd_bootstrap() -> int:
     _write_private(SECRETS_FILE, json.dumps(store, indent=2))
     print(f"client secrets saved to {SECRETS_FILE.relative_to(ROOT)} (mode 600)")
     return 0
+
+
+# ------------------------------------------------------------------ crash test
+
+
+def host_dsn() -> str:
+    env = load_env()
+    return (
+        f"postgresql://saw:{env['POSTGRES_PASSWORD']}@127.0.0.1:"
+        f"{env.get('LAB_POSTGRES_PORT', 15432)}/saw"
+    )
+
+
+def crash_test() -> tuple[bool, str]:
+    """Kill the 'orchestrator' after the server acted but before it recorded the send."""
+    sys.path.insert(0, str(ROOT / "src"))
+    import uuid as _uuid
+
+    from saw import pg
+    from saw.mcp_call import call_tool
+
+    sec = json.loads(SECRETS_FILE.read_text())["clients"]
+    tok = http(
+        "POST",
+        TOKEN_URL,
+        form={
+            "grant_type": "client_credentials",
+            "client_id": "soc-executor",
+            "client_secret": sec["soc-executor"],
+            "scope": "mcp-idp",
+        },
+    )["access_token"]
+    dsn, run_id = host_dsn(), f"crash-{_uuid.uuid4()}"
+
+    def count():
+        with pg.connect(dsn) as c:
+            return c.execute("SELECT times_disabled FROM honeytokens WHERE id='HT-01'").fetchone()[
+                0
+            ]
+
+    def send(key, op, args):
+        return call_tool("http://localhost:8702/mcp", tok, op, {**args, "idempotency_key": key})
+
+    before = count()
+    with pg.connect(dsn) as conn:
+        pg.PgOutbox(conn).commit_step(
+            run_id,
+            {"step": "contain"},
+            [
+                (
+                    "honeytoken_disable",
+                    {
+                        "token_id": "HT-01",
+                        "corroborating_signals": 3,
+                        "evidence_age_s": 60,
+                        "actions_remaining": 2,
+                    },
+                )
+            ],
+        )
+        try:
+            pg.PgOutbox(conn).deliver(send, run_id, crash_after_send=lambda _k: True)
+        except RuntimeError:
+            pass  # the simulated crash
+    with pg.connect(dsn) as conn:  # "restarted" orchestrator
+        outbox = pg.PgOutbox(conn)
+        redelivered = outbox.deliver(send, run_id)
+        replayed = conn.execute(
+            "SELECT result->>'replayed' FROM outbox WHERE run_id=%s", (run_id,)
+        ).fetchone()[0]
+    after = count()
+    ok = redelivered == 1 and replayed == "true" and after == before + 1
+    return (
+        ok,
+        f"redelivered={redelivered}, server replayed={replayed}, effect count +{after - before}",
+    )
+
+
+def cmd_crash() -> int:
+    ok, detail = crash_test()
+    print(f"{'PASS' if ok else 'FAIL'}  crash test ({detail})")
+    return 0 if ok else 1
 
 
 # ------------------------------------------------------------------ smoke
@@ -524,6 +619,77 @@ def cmd_smoke() -> int:
 
     check("11 images and model match the lock", pins_ok)
 
+    # ---------------------------------------------------------- M1c-2: MCP servers
+    from saw.mcp_call import ToolCallFailed, call_tool, http_status
+
+    matters_url, idp_url = "http://localhost:8701/mcp", "http://localhost:8702/mcp"
+
+    def status_is_401(url, token):
+        s = http_status(url, token)
+        return s == 401, f"HTTP {s}"
+
+    check(
+        "12 matters server refuses an employee's sign-in token (401)",
+        lambda: status_is_401(matters_url, alice),
+    )
+
+    def search_works():
+        tok = exchange(alice, "mcp-matters")["access_token"]
+        out = call_tool(matters_url, tok, "matters_search", {"party": "contoso"})
+        ids = [m["id"] for m in out["matches"]]
+        return ids == ["M-1001", "M-1003"], f"matches={ids}"
+
+    check("13 employee's exchanged token can search matters (policy allowed, tier 1)", search_works)
+
+    check(
+        "14 matters server refuses the executor's workload token (401)",
+        lambda: status_is_401(
+            matters_url, workload_token("soc-executor", "mcp-idp")["access_token"]
+        ),
+    )
+
+    def containment_once():
+        import uuid as _uuid
+
+        tok = workload_token("soc-executor", "mcp-idp")["access_token"]
+        args = {
+            "token_id": "HT-02",
+            "idempotency_key": str(_uuid.uuid4()),
+            "corroborating_signals": 3,
+            "evidence_age_s": 60,
+            "actions_remaining": 2,
+        }
+        a = call_tool(idp_url, tok, "honeytoken_disable", args)
+        b = call_tool(idp_url, tok, "honeytoken_disable", args)
+        return (a["replayed"], b["replayed"]) == (False, True), f"first={a}, retry={b}"
+
+    check(
+        "15 executor disables a honeytoken; a retry with the same key is replayed, not redone",
+        containment_once,
+    )
+
+    def tier2_refused():
+        tok = workload_token("soc-executor", "mcp-idp")["access_token"]
+        try:
+            call_tool(
+                idp_url,
+                tok,
+                "idp_revoke_sessions",
+                {
+                    "user": "alice",
+                    "idempotency_key": "k",
+                    "evidence_age_s": 30,
+                    "actions_remaining": 2,
+                },
+            )
+        except ToolCallFailed as e:
+            return "approval required (tier 2)" in str(e), str(e)[:120]
+        return False, "was executed"
+
+    check("16 tier 2 containment is refused until the approval service exists", tier2_refused)
+
+    check("17 crash after send, then recovery: the action happens exactly once", crash_test)
+
     passed = sum(ok for _, ok, _ in results)
     print(f"\n{passed}/{len(results)} passed")
     out = LAB / "out"
@@ -542,6 +708,7 @@ if __name__ == "__main__":
         "pins": cmd_pins,
         "bootstrap": cmd_bootstrap,
         "smoke": cmd_smoke,
+        "crash": cmd_crash,
     }
     if len(sys.argv) != 2 or sys.argv[1] not in cmds:
         print(__doc__)

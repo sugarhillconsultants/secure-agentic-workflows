@@ -33,7 +33,7 @@ make check      # docs checks + tests + lint
 | | Scope | Status |
 |---|---|---|
 | M0 | Decisions, threat model, claim verification, CI | Done ([evidence](docs/evidence/m0.md)) |
-| M1 | Enterprise control plane, in three patches: **M1a** audit chain, approvals, outbox (done) · **M1b** OPA policies (done) · **M1c-1** identity and policy lab (this patch) · M1c-2 MCP servers, crash recovery | **In progress** |
+| M1 | Enterprise control plane, in three patches: **M1a** audit chain, approvals, outbox (done) · **M1b** OPA policies (done) · **M1c-1** identity and policy lab (done, 11/11 live) · **M1c-2** MCP servers, crash recovery (this patch) | **In progress** |
 | M2 | Workflow A end to end (first public demo) | |
 | M3 | Workflow D: Agentic SOAR with deception and governed containment | |
 | M4 | Workflows B and C (FHIR intake, records release) | |
@@ -68,9 +68,19 @@ Postgres, Keycloak and OPA in Docker Compose, each pinned by digest and bound to
 pip install -e '.[dev]'   # adds PyJWT for the token verifier
 make lab-up               # create lab/.env, check pins, start and wait until healthy
 make lab-bootstrap        # passwords, per-server audience scopes, service-account roles
-make lab-smoke            # 11 end-to-end checks of the identity and policy guarantees
+make lab-smoke            # 17 end-to-end checks: identity, policy, MCP servers, exactly-once
 make lab-down             # stop (make lab-reset also deletes the lab's data)
 ```
+
+## MCP servers (M1c-2)
+
+Two MCP servers (official SDK, spec 2026-07-28): **matters** (Workflow A, employee tokens only) and **identity admin** (Workflow D, workload tokens only). Every call passes three independent gates, none of which trusts the caller:
+
+1. **Token:** signature, issuer, *this server's* audience, expiry and identity type, or HTTP 401.
+2. **Policy:** the server asks OPA itself, using the identity from the verified token. No decision means no.
+3. **Tier:** only Tier 1 runs; Tier 2/3 wait for the approval service (M2).
+
+Side effects record their idempotency key in the same transaction as the effect, so a retried or recovered call never acts twice. The crash test kills the orchestrator after the server acted and proves recovery acts exactly once. The server image installs only hash-locked wheels, runs as non-root on a read-only filesystem, with all capabilities dropped.
 
 ## Ground rules
 

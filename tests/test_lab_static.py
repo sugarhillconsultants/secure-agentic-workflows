@@ -19,7 +19,7 @@ spec.loader.exec_module(labctl)
 
 def test_every_image_pinned_by_digest_and_matches_lock():
     assert labctl.check_compose_pins() == []
-    assert len(COMPOSE["services"]) == 3
+    assert len(COMPOSE["services"]) == 5
 
 
 def test_every_port_binds_to_localhost_only():
@@ -116,3 +116,39 @@ def test_preflight_ignores_ports_the_lab_already_holds(monkeypatch, capsys):
     monkeypatch.setattr(labctl, "port_free", lambda p: p != 1)
     assert labctl.cmd_preflight() == 1
     assert "LAB_POSTGRES_PORT" in capsys.readouterr().out
+
+
+MCP_SERVICES = ("mcp-matters", "mcp-idp")
+
+
+def test_mcp_servers_are_hardened_containers():
+    for name in MCP_SERVICES:
+        svc = COMPOSE["services"][name]
+        assert svc["read_only"] is True
+        assert svc["cap_drop"] == ["ALL"]
+        assert "no-new-privileges:true" in svc["security_opt"]
+        assert "mem_limit" in svc
+
+
+def test_mcp_servers_verify_tokens_against_one_fixed_issuer():
+    for name in MCP_SERVICES:
+        env = COMPOSE["services"][name]["environment"]
+        assert env["SAW_ISSUER"] == "http://localhost:8080/realms/saw"
+        assert env["SAW_JWKS_URL"].startswith("http://keycloak:8080/realms/saw/")
+
+
+def test_server_image_runs_as_non_root_with_hash_locked_wheels():
+    df = (LAB / "servers.Dockerfile").read_text()
+    assert "--require-hashes" in df and "--only-binary=:all:" in df
+    assert "\nUSER 10001" in df
+
+
+def test_every_locked_package_carries_hashes():
+    lines = (LAB / "servers.lock.txt").read_text().splitlines()
+    pkgs = [ln for ln in lines if ln and not ln.startswith((" ", "#"))]
+    assert pkgs, "lock is empty"
+    # Each requirement line ends with a continuation and is followed by at least one hash.
+    for i, ln in enumerate(lines):
+        if ln and not ln.startswith((" ", "#")):
+            assert ln.rstrip().endswith("\\"), f"no hashes for: {ln}"
+            assert "--hash=sha256:" in lines[i + 1], f"no hashes for: {ln}"

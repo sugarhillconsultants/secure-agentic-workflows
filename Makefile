@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-down lab-reset
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -61,13 +61,20 @@ lab-preflight:
 	python lab/labctl.py preflight
 
 lab-up: lab-env lab-preflight lab-pins
-	$(COMPOSE) up -d --wait
+	$(COMPOSE) up -d --build --wait
 
 lab-bootstrap:
 	python lab/labctl.py bootstrap
 
 lab-smoke:
 	python lab/labctl.py smoke
+
+lab-crash:
+	python lab/labctl.py crash
+
+# Re-lock the MCP server image's dependencies (hashes for every platform).
+lab-lock:
+	uv pip compile lab/servers.in --python-version 3.12 --generate-hashes --universal -o lab/servers.lock.txt
 
 lab-down:
 	$(COMPOSE) down

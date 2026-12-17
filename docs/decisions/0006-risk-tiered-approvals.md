@@ -18,3 +18,4 @@ Approving everything causes approval fatigue: people stop reading. Approving not
 
 - Approval latency becomes a measured metric (ADR 0017).
 - Tier thresholds are policy, so they can be tuned without code changes.
+- Until the approval service exists (M2), MCP servers refuse every Tier 2/3 action outright (M1c-2). Nothing high-impact is reachable before its approval path is built.
