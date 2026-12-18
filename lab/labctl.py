@@ -436,6 +436,10 @@ def host_dsn() -> str:
     )
 
 
+# How long the kill switch may take to reach the containment server, each way (incident #12).
+KILL_SWITCH_MAX_S = 10.0
+
+
 def clear_test_containment(incidents: list[str]) -> None:
     """Remove containment records for incidents a test planted itself (test data only)."""
     import psycopg
@@ -1094,21 +1098,51 @@ def cmd_smoke() -> int:
     check("30 an address not in the incident's evidence cannot be blocked", innocent_address)
 
     def kill_switch():
+        """Engage, then release, measuring how long each takes to reach the containment server.
+
+        Incident #12: on Docker Desktop for Mac a bind-mounted folder reaches the container
+        with a delay, so the switch is polled, not assumed instant. Both directions must take
+        effect within KILL_SWITCH_MAX_S.
+        """
         switch = LAB / "killswitch" / "ENGAGED"
         incident, _ = plant_incident()
+        probe = {"incident_id": incident, "resource": "decoy-admin", "expires_in_s": 300}
+
+        def wait_until(done) -> float | None:
+            start = time.monotonic()
+            while time.monotonic() - start < KILL_SWITCH_MAX_S:
+                if done():
+                    return round(time.monotonic() - start, 2)
+                time.sleep(0.25)
+            return None
+
+        def engaged_now() -> bool:
+            return "kill switch engaged" in refusal("lab_restrict", **probe)
+
+        released: dict = {}
+
+        def released_now() -> bool:
+            try:
+                released.update(contain("lab_restrict", **probe))
+                return True
+            except ToolCallFailed as e:
+                if "kill switch engaged" in str(e):
+                    return False
+                raise
+
         switch.touch()
         try:
-            msg = refusal(
-                "lab_restrict", incident_id=incident, resource="decoy-admin", expires_in_s=300
-            )
+            t_engage = wait_until(engaged_now)
         finally:
             switch.unlink(missing_ok=True)
-        after = contain(
-            "lab_restrict", incident_id=incident, resource="decoy-admin", expires_in_s=300
+        t_release = wait_until(released_now)
+        if released.get("containment_id"):
+            contain("containment_lift", containment_id=released["containment_id"])
+        ok = t_engage is not None and t_release is not None
+        return ok, (
+            f"engaged after {t_engage}s, released after {t_release}s "
+            f"(limit {KILL_SWITCH_MAX_S:.0f}s each way)"
         )
-        contain("containment_lift", containment_id=after["containment_id"])
-        ok = "kill switch engaged" in msg and after["status"] == "executed"
-        return ok, f"engaged: {msg[:80]}; released: {after['status']}"
 
     check("31 the operator's kill switch stops containment; releasing it restores it", kill_switch)
 
