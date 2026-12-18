@@ -40,6 +40,10 @@
       {
         "name": "soc_executor_agent",
         "description": "synthetic lab role"
+      },
+      {
+        "name": "soc_lead",
+        "description": "Security operations lead: approves Workflow D containment (synthetic)"
       }
     ]
   },
@@ -125,6 +129,30 @@
       "lastName": "Lab",
       "realmRoles": [
         "records_officer"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "harper",
+      "enabled": true,
+      "email": "harper@lab.example",
+      "emailVerified": true,
+      "firstName": "Harper",
+      "lastName": "Lab",
+      "realmRoles": [
+        "soc_lead"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "ivan",
+      "enabled": true,
+      "email": "ivan@lab.example",
+      "emailVerified": true,
+      "firstName": "Ivan",
+      "lastName": "Lab",
+      "realmRoles": [
+        "soc_lead"
       ],
       "requiredActions": []
     }
@@ -217,6 +245,18 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
       "fullScopeAllowed": false
+    },
+    {
+      "clientId": "mcp-incidents",
+      "name": "Incidents MCP server (read-only; the SOC analyst reads here)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
     }
   ]
 }

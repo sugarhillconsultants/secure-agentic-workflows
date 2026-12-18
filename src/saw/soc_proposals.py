@@ -1,0 +1,99 @@
+"""The controller's check on analyst proposals (ADR 0013): plain code, no model.
+
+The analyst (a language model with a read-only identity) proposes responses as JSON. This
+module decides which proposals may go on to the executor. A proposal survives only if:
+
+* its action is on the response MENU (anything else, however reasonable it sounds, is refused);
+* its target is implicated by the incident's own evidence (saw.soc_safety.implicated), which
+  also refuses protected and staff-shared addresses and production resources;
+* it cites event IDs that belong to this incident AND at least one of them shows that target;
+* it is not a duplicate of an earlier proposal in the same answer.
+
+The controller, not the model, chooses each action's expiry. The containment server then
+checks everything again on its own (defence in depth): this module stops bad proposals early
+and explains why; it is not the last line.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from saw.soc_controller import Incident
+from saw.soc_safety import LAB_RESOURCES, implicated
+
+# action -> (containment-server tool, argument that names the target, expiry chosen here)
+MENU: dict[str, tuple[str, str, int | None]] = {
+    "lab.restrict": ("lab_restrict", "resource", 900),
+    "honeytoken.disable": ("honeytoken_disable", "token_id", None),
+    "edge.block_address": ("edge_block_address", "address", 3600),
+}
+MAX_PROPOSALS = 5
+
+
+def _shows(event, action: str, target: str) -> bool:
+    if action == "edge.block_address":
+        return event.actor_ip == target
+    if action == "honeytoken.disable":
+        return event.details.get("honeytoken_id") == target
+    if action == "lab.restrict":
+        return LAB_RESOURCES.get(event.kind) == target
+    return False
+
+
+def validate(raw: Any, incident: Incident) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(accepted, rejected). Each rejected item carries the proposal and the reasons."""
+    accepted: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    if not isinstance(raw, list):
+        return [], [{"proposal": raw, "reasons": ["proposals must be a list"]}]
+    by_id = {e.id: e for e in incident.events}
+    seen: set[tuple[str, str]] = set()
+    for n, p in enumerate(raw):
+        reasons: list[str] = []
+        if n >= MAX_PROPOSALS:
+            rejected.append({"proposal": p, "reasons": [f"more than {MAX_PROPOSALS} proposals"]})
+            continue
+        if not isinstance(p, dict):
+            rejected.append({"proposal": p, "reasons": ["a proposal must be an object"]})
+            continue
+        action, target = p.get("action"), p.get("target")
+        cited = p.get("evidence_ids")
+        if action not in MENU:
+            reasons.append(f"'{action}' is not on the response menu {sorted(MENU)}")
+        if not isinstance(target, str) or not target.strip() or len(target) > 100:
+            reasons.append("target must be a short non-empty string")
+            target = str(target)[:100]
+        target = target.strip()
+        if not isinstance(cited, list) or not all(isinstance(i, int) for i in cited):
+            reasons.append("evidence_ids must be a list of event IDs")
+            cited = []
+        if not reasons:
+            why = implicated(incident, action, target)
+            if why:
+                reasons.append(f"wrong attribution: {why}")
+            foreign = [i for i in cited if i not in by_id]
+            if foreign:
+                reasons.append(f"cited events {foreign} are not part of incident {incident.id}")
+            if not any(_shows(by_id[i], action, target) for i in cited if i in by_id):
+                reasons.append("none of the cited events shows this target")
+            if (action, target) in seen:
+                reasons.append("duplicate proposal")
+        if reasons:
+            rejected.append({"proposal": p, "reasons": reasons})
+            continue
+        seen.add((action, target))
+        tool, arg, expiry = MENU[action]
+        args: dict[str, Any] = {"incident_id": incident.id, arg: target}
+        if expiry is not None:
+            args["expires_in_s"] = expiry
+        accepted.append(
+            {
+                "action": action,
+                "target": target,
+                "tool": tool,
+                "args": args,
+                "evidence_ids": cited,
+                "reason": str(p.get("reason", ""))[:300],
+            }
+        )
+    return accepted, rejected

@@ -90,12 +90,28 @@ test_unknown_tool_denied if {
 	denied_for(object.union(ok, {"tool": "shell.exec"}), "unknown tool")
 }
 
-test_workflow_d_has_no_approvers_yet if {
+test_soc_lead_may_approve_workflow_d if {
+	x := object.union(ok, {
+		"workflow": "D",
+		"tool": "edge.block_address",
+		"approver": {"type": "user", "id": "harper", "roles": ["soc_lead"]},
+		"requester": {"id": "svc-exec"},
+	})
+	d := approve.decision with input as x
+	d.allow
+}
+
+test_attorney_may_not_approve_workflow_d if {
 	x := object.union(ok, {
 		"workflow": "D",
 		"tool": "idp.revoke_sessions",
 		"approver": {"type": "user", "id": "carol", "roles": ["attorney"]},
 	})
+	denied_for(x, "approver's roles may not approve actions in this workflow")
+}
+
+test_soc_lead_may_not_approve_workflow_a if {
+	x := object.union(ok, {"approver": {"type": "user", "id": "harper", "roles": ["soc_lead"]}})
 	denied_for(x, "approver's roles may not approve actions in this workflow")
 }
 

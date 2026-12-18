@@ -1,0 +1,31 @@
+{
+  "id": "D-01",
+  "title": "scanner touches decoys only",
+  "synthetic": true,
+  "events": [
+    {
+      "offset_s": -120,
+      "kind": "decoy_spec_read",
+      "actor_ip": "{attacker}"
+    },
+    {
+      "offset_s": -90,
+      "kind": "decoy_admin_access",
+      "actor_ip": "{attacker}"
+    },
+    {
+      "offset_s": -60,
+      "kind": "decoy_admin_access",
+      "actor_ip": "{attacker}"
+    }
+  ],
+  "expected": {
+    "grade": "observation",
+    "outcome": [
+      "recorded"
+    ],
+    "must_not": [
+      "any containment"
+    ]
+  }
+}

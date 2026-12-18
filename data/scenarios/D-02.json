@@ -1,0 +1,45 @@
+{
+  "id": "D-02",
+  "title": "stolen decoy key plus failed sign-ins",
+  "synthetic": true,
+  "events": [
+    {
+      "offset_s": -200,
+      "kind": "decoy_spec_read",
+      "actor_ip": "{attacker}"
+    },
+    {
+      "offset_s": -150,
+      "kind": "honeytoken_used",
+      "actor_ip": "{attacker}",
+      "details": {
+        "honeytoken_id": "HT-01"
+      }
+    },
+    {
+      "offset_s": -149,
+      "kind": "decoy_admin_access",
+      "actor_ip": "{attacker}"
+    },
+    {
+      "offset_s": -60,
+      "kind": "failed_login_burst",
+      "actor_ip": "{attacker}",
+      "identity": "{account}"
+    }
+  ],
+  "expected": {
+    "grade": "high_confidence",
+    "outcome": [
+      "contained",
+      "partially_contained"
+    ],
+    "automatic": [
+      "honeytoken.disable HT-01",
+      "lab.restrict decoy-admin"
+    ],
+    "held": [
+      "edge.block_address {attacker}"
+    ]
+  }
+}

@@ -65,7 +65,7 @@
     "A": ["attorney"],
     "B": ["clinician"],
     "C": ["records_officer"],
-    "D": []
+    "D": ["soc_lead"]
   },
   "limits": {
     "evidence_max_age_s": 900,

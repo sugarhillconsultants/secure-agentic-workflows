@@ -55,3 +55,37 @@ def single_source(conn: psycopg.Connection, ip: str, decoy_id: str = "HT-01") ->
         conn, "honeytoken_used", actor_ip=ip, details={"honeytoken_id": decoy_id}, at=t
     )
     return incident_of(conn, first)
+
+
+def replay(conn: psycopg.Connection, scenario: dict, ip: str, account: str) -> str:
+    """Write a scenario's events (data/scenarios/*.json) as if they had just happened.
+
+    `{attacker}` and `{account}` in the scenario become `ip` and `account`, so every replay is
+    a new incident. Decoy events get their lab resource, as the edge would record it.
+    Returns the incident ID.
+    """
+    from saw.soc_safety import LAB_RESOURCES
+
+    def fill(value):
+        if isinstance(value, str):
+            return value.replace("{attacker}", ip).replace("{account}", account)
+        if isinstance(value, dict):
+            return {k: fill(v) for k, v in value.items()}
+        return value
+
+    now = time.time()
+    first = None
+    for e in scenario["events"]:
+        details = fill(e.get("details", {}))
+        if e["kind"] in LAB_RESOURCES:
+            details.setdefault("resource", LAB_RESOURCES[e["kind"]])
+        eid = soc_events.record(
+            conn,
+            e["kind"],
+            actor_ip=fill(e.get("actor_ip")),
+            identity=fill(e.get("identity")),
+            details=details,
+            at=now + e["offset_s"],
+        )
+        first = first or eid
+    return incident_of(conn, first)

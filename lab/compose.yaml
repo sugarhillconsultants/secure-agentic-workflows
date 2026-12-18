@@ -106,6 +106,16 @@ services:
       - ./killswitch:/run/saw/killswitch:ro
     ports: ["127.0.0.1:8702:8000"]
 
+  # Read-only incidents server (M3b): the SOC analyst reads incidents and events here. It has
+  # no containment tools, and the analyst cannot get a token for the containment server.
+  mcp-incidents:
+    <<: *mcp
+    command: ["incidents"]
+    environment:
+      <<: *mcpenv
+      SAW_PUBLIC_URL: http://localhost:8705/mcp
+    ports: ["127.0.0.1:8705:8000"]
+
   # People review and approve held actions here (M2a). Same image and hardening as the servers;
   # it records decisions only, never performs an action.
   approvals:

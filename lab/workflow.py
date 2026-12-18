@@ -241,19 +241,24 @@ def cmd_approvals(args) -> int:
 
 def _show_action(view: dict) -> None:
     act = view["action"]
-    cc = act["params"].get("conflict_check", {})
     print(
         f"ACTION     {act['tool']} for {act['target']!r} "
         f"(workflow {act['workflow']}, tier {act['tier']})"
     )
-    print(f"adverse    {act['params'].get('adverse_parties')}")
+    params = act["params"]
+    if act["workflow"] != "A":
+        print(f"details    {json.dumps(params)}")
+        print(f"hash       {view['action_hash']}")
+        return
+    cc = params.get("conflict_check", {})
+    print(f"adverse    {params.get('adverse_parties')}")
     print(f"server's conflict check: {cc.get('status')}")
     for f in cc.get("findings", []):
         print(f"  - [{f['status']}] {f['reason']}")
     if cc.get("memo"):
         print("memo:\n  " + cc["memo"].replace("\n", "\n  "))
-    if act["params"].get("intake_text"):
-        print("original intake:\n  " + act["params"]["intake_text"].replace("\n", "\n  "))
+    if params.get("intake_text"):
+        print("original intake:\n  " + params["intake_text"].replace("\n", "\n  "))
     print(f"hash       {view['action_hash']}")
 
 

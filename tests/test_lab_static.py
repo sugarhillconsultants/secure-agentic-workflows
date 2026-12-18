@@ -19,7 +19,7 @@ spec.loader.exec_module(labctl)
 
 def test_every_image_pinned_by_digest_and_matches_lock():
     assert labctl.check_compose_pins() == []
-    assert len(COMPOSE["services"]) == 7
+    assert len(COMPOSE["services"]) == 8
 
 
 def test_every_port_binds_to_localhost_only():
@@ -86,9 +86,13 @@ def test_realm_has_no_custom_client_scopes():
 
 
 def test_every_lab_user_has_exactly_one_role_from_the_policy():
-    policy_roles = set(json.loads((ROOT / "policy" / "data.json").read_text())["roles"])
+    data = json.loads((ROOT / "policy" / "data.json").read_text())
+    policy_roles = set(data["roles"])
+    # Approver-only roles (soc_lead) grant no tool rights: they appear only in data.approvers.
+    approver_roles = {r for roles in data["approvers"].values() for r in roles}
     for u in REALM["users"]:
-        assert len(u["realmRoles"]) == 1 and u["realmRoles"][0] in policy_roles
+        assert len(u["realmRoles"]) == 1
+        assert u["realmRoles"][0] in policy_roles | approver_roles
     assert set(labctl.SERVICE_ACCOUNT_ROLES.values()) <= policy_roles
 
 
@@ -119,7 +123,7 @@ def test_preflight_ignores_ports_the_lab_already_holds(monkeypatch, capsys):
     assert "LAB_POSTGRES_PORT" in capsys.readouterr().out
 
 
-MCP_SERVICES = ("mcp-matters", "mcp-idp", "approvals", "edge")
+MCP_SERVICES = ("mcp-matters", "mcp-idp", "approvals", "edge", "mcp-incidents")
 
 
 def test_mcp_servers_are_hardened_containers():
@@ -252,3 +256,19 @@ def test_kill_switch_is_mounted_read_only_into_the_containment_server_only():
         mounts = " ".join(COMPOSE["services"][name].get("volumes", []) or [])
         assert "killswitch" not in mounts, name
     assert "lab/killswitch/ENGAGED" in (ROOT / ".gitignore").read_text()
+
+
+def test_analyst_reads_on_its_own_server_and_never_gets_a_containment_audience():
+    """ADR 0013 (M3b): the analyst identity can only reach the read-only incidents server."""
+    assert labctl.AUDIENCE_SCOPES["mcp-incidents"] == ["soc-analyst"]
+    assert "soc-analyst" not in labctl.AUDIENCE_SCOPES["mcp-idp"]
+    assert "mcp-incidents" in CLIENTS and COMPOSE["services"]["mcp-incidents"]["command"] == [
+        "incidents"
+    ]
+
+
+def test_soc_leads_exist_with_only_the_soc_lead_role():
+    users = {u["username"]: u for u in REALM["users"]}
+    for name in ("harper", "ivan"):
+        assert users[name]["realmRoles"] == ["soc_lead"] and name in labctl.LAB_USERS
+    assert "soc_lead" in {r["name"] for r in REALM["roles"]["realm"]}

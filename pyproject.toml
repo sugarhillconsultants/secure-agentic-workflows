@@ -40,5 +40,6 @@ select = ["E", "F", "W", "I", "B", "UP", "S"]
 ignore = ["S101"]  # assert is fine in tests and in the docs checker's internal invariants
 
 [tool.ruff.lint.per-file-ignores]
-# Tests: names like token_id are not passwords; subprocess runs this repo's own OPA binary.
-"tests/*" = ["S105", "S106", "S107", "S603"]
+# Tests: names like token_id are not passwords; subprocess runs this repo's own OPA binary;
+# pytest fixtures imported from another test module are "redefined" as parameters (F811).
+"tests/*" = ["S105", "S106", "S107", "S603", "F811"]

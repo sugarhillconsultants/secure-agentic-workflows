@@ -1,0 +1,39 @@
+{
+  "id": "D-04",
+  "title": "decoy key used, nothing else (one source)",
+  "synthetic": true,
+  "events": [
+    {
+      "offset_s": -100,
+      "kind": "decoy_spec_read",
+      "actor_ip": "{attacker}"
+    },
+    {
+      "offset_s": -50,
+      "kind": "honeytoken_used",
+      "actor_ip": "{attacker}",
+      "details": {
+        "honeytoken_id": "HT-02"
+      }
+    },
+    {
+      "offset_s": -49,
+      "kind": "decoy_reset_attempt",
+      "actor_ip": "{attacker}",
+      "details": {
+        "username": "admin"
+      }
+    }
+  ],
+  "expected": {
+    "grade": "elevated",
+    "outcome": [
+      "partially_contained",
+      "nothing_executed",
+      "contained"
+    ],
+    "must_not": [
+      "any automatic containment"
+    ]
+  }
+}

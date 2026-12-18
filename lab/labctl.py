@@ -37,13 +37,15 @@ TOKEN_URL = f"{ISSUER}/protocol/openid-connect/token"
 JWKS_URL = f"{ISSUER}/protocol/openid-connect/certs"
 OPA = "http://localhost:8181"
 
-LAB_USERS = ["alice", "bob", "carol", "dana", "erin", "frank", "grace"]
+LAB_USERS = ["alice", "bob", "carol", "dana", "erin", "frank", "grace", "harper", "ivan"]
 # Which client may ask for which per-server audience (as an OPTIONAL scope, so it appears in a
 # token only when explicitly requested, one server at a time).
 AUDIENCE_SCOPES = {
     "mcp-matters": ["orchestrator"],
     "mcp-idp": ["soc-executor"],
     "approvals": ["orchestrator"],
+    # M3b: the analyst reads incidents here; it can never get a containment-server token.
+    "mcp-incidents": ["soc-analyst"],
 }
 SERVICE_ACCOUNT_ROLES = {"soc-analyst": "soc_analyst_agent", "soc-executor": "soc_executor_agent"}
 SECRET_CLIENTS = ["orchestrator", "soc-analyst", "soc-executor"]
@@ -151,6 +153,7 @@ def lab_ports() -> dict[str, int]:
         "mcp-idp": 8702,
         "approvals": 8703,
         "edge": 8704,
+        "mcp-incidents": 8705,
     }
 
 
@@ -338,6 +341,22 @@ def cmd_bootstrap() -> int:
         if not admin("GET", f"/clients?clientId={urllib.parse.quote(rep['clientId'])}"):
             admin("POST", "/clients", rep)
             print(f"created client {rep['clientId']}")
+
+    # Realm roles and people added after this lab's first import (M3b: soc_lead, harper, ivan).
+    for role in realm_file["roles"]["realm"]:
+        try:
+            admin("GET", f"/roles/{urllib.parse.quote(role['name'])}")
+        except HttpError:
+            admin("POST", "/roles", role)
+            print(f"created realm role {role['name']}")
+    for rep in realm_file["users"]:
+        if admin("GET", f"/users?username={rep['username']}&exact=true"):
+            continue
+        admin("POST", "/users", {k: v for k, v in rep.items() if k != "realmRoles"})
+        uid = admin("GET", f"/users?username={rep['username']}&exact=true")[0]["id"]
+        roles = [admin("GET", f"/roles/{r}") for r in rep.get("realmRoles", [])]
+        admin("POST", f"/users/{uid}/role-mappings/realm", roles)
+        print(f"created user {rep['username']} ({', '.join(rep.get('realmRoles', []))})")
 
     for username in LAB_USERS:
         pw = store["users"].get(username) or secrets.token_urlsafe(18)
@@ -1145,6 +1164,58 @@ def cmd_smoke() -> int:
         )
 
     check("31 the operator's kill switch stops containment; releasing it restores it", kill_switch)
+
+    # ---------------------------------------------------------- M3b: analyst, SOC-lead approval
+    incidents_url = "http://localhost:8705/mcp"
+
+    def analyst_reads_only():
+        incident, _ = plant_incident()
+        tok = workload_token("soc-analyst", "mcp-incidents")["access_token"]
+        view = call_tool(incidents_url, tok, "incident_get", {"incident_id": incident})
+        try:
+            call_tool(incidents_url, tok, "lab_restrict", {"incident_id": incident})
+            acted = "the incidents server accepted a containment call"
+        except ToolCallFailed:
+            acted = ""
+        ok = view["incident"]["grade"] == "high_confidence" and not acted
+        return ok, acted or f"read {len(view['events'])} events; no containment tool exists there"
+
+    check("32 the analyst reads incidents and has no way to act", analyst_reads_only)
+
+    def soc_lead_approves_block():
+        incident, ip = plant_incident()
+        held = contain("edge_block_address", incident_id=incident, address=ip, expires_in_s=300)
+        if held.get("status") != "approval_required":
+            return False, f"not held: {held}"
+
+        def decide(username: str) -> int:
+            return api(
+                "POST",
+                f"/approvals/{held['approval_id']}/approve",
+                as_person(username, "approvals"),
+                {"action_hash": held["action_hash"]},
+            )[0]
+
+        carol, harper = decide("carol"), decide("harper")
+        done = contain(
+            "edge_block_address",
+            incident_id=incident,
+            address=ip,
+            expires_in_s=300,
+            approval_id=held["approval_id"],
+        )
+        blocked = edge_hit("/api/status", ip)
+        contain("containment_lift", containment_id=done["containment_id"])
+        ok = carol == 403 and harper == 200 and done["status"] == "executed" and blocked == 403
+        return ok, (
+            f"attorney carol: {carol}; SOC lead harper: {harper}; block {done['status']}, "
+            f"edge answered {blocked}; lifted"
+        )
+
+    check(
+        "33 a SOC lead (not an attorney) approves a held block; then it takes effect",
+        soc_lead_approves_block,
+    )
 
     # The smoke test's own containment records would otherwise count toward the circuit breaker
     # (5 automatic actions an hour), so a second run within the hour would find it open.

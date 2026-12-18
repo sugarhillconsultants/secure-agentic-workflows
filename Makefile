@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-kill lab-unkill
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-kill lab-unkill lab-soc-replay lab-soc-incidents lab-soc-respond lab-soc-resume lab-soc-show
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -98,6 +98,25 @@ lab-approve:
 
 lab-reject:
 	$(WF) reject $(ID) --as $(AS)
+
+# ---------------------------------------------------------------- Workflow D in the lab (M3b)
+# make lab-soc-replay SCENARIO=D-02 · make lab-soc-respond INC=... · approve as harper · resume
+SOC := python lab/soc.py
+
+lab-soc-replay:
+	$(SOC) replay $(SCENARIO)
+
+lab-soc-incidents:
+	$(SOC) incidents
+
+lab-soc-respond:
+	$(SOC) respond $(INC)
+
+lab-soc-resume:
+	$(SOC) resume $(RUN)
+
+lab-soc-show:
+	$(SOC) show $(RUN)
 
 # Kill switch for Workflow D containment (operator only; see lab/killswitch/README.md).
 lab-kill:
