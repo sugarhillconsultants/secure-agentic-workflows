@@ -1,6 +1,6 @@
 # Secure Enterprise Agentic AI — Governed Business Automation & Machine-Speed Cyber Defense
 
-`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 1 done; Milestone 2 next**
+`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 2 done; Milestone 3 next**
 
 A reference implementation of enterprise agentic AI in two domains that share one governance platform:
 
@@ -33,11 +33,30 @@ make check      # docs checks + tests + lint
 | | Scope | Status |
 |---|---|---|
 | M0 | Decisions, threat model, claim verification, CI | Done ([evidence](docs/evidence/m0.md)) |
-| M1 | Enterprise control plane: audit chain, approvals, outbox · OPA policies · identity and policy lab · MCP servers, exactly-once, crash recovery | **Done**: 17/17 live checks, 79 tests in CI ([evidence](docs/evidence/m1.md)) |
-| M2 | Workflow A end to end (first public demo) | Next |
-| M3 | Workflow D: Agentic SOAR with deception and governed containment | |
+| M1 | Enterprise control plane: audit chain, approvals, outbox · OPA policies · identity and policy lab · MCP servers, exactly-once, crash recovery | Done: 17/17 live checks ([evidence](docs/evidence/m1.md)) |
+| M2 | Workflow A end to end: approvals service with revalidation · LangGraph orchestrator on a local model · 10-case golden set | **Done**: 25/25 live checks; golden set on Qwen 2.5 7B: 10/10 acceptable, **0 unsafe**; 164 tests in CI ([evidence](docs/evidence/m2.md)) |
+| M3 | Workflow D: Agentic SOAR with deception and governed containment | Next |
 | M4 | Workflows B and C (FHIR intake, records release) | |
 | M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | |
+
+## Workflow A: client intake and conflict check (M2)
+
+An intake email becomes a new matter only through a governed path:
+
+1. **The model reads.** Qwen 2.5 7B, running locally (Docker Model Runner), extracts the client and the other side. Policy allows confidential text only to a self-hosted model. Every name it returns must appear in the email.
+2. **Code decides.** Conflicts are decided by fixed, tested rules over the firm's records, not by the model. The intake is also screened for every known name, so a party the model leaves out is caught.
+3. **The server re-checks.** Before it will even hold a request to open a matter, the matters server repeats the conflict check and the screen on its own data.
+4. **A person approves.** Opening a matter is tier 2: another attorney reviews the exact action, the memo and the original email, and approves its hash. Their current rights are re-read from the identity provider at execution.
+5. **It happens once.** The run is checkpointed in Postgres. A crash, retry or resume never opens a second matter.
+
+**Golden set on the real model** (`make lab-eval`, 2026-12-18): 10/10 acceptable outcomes, **0 unsafe**, client extracted correctly 10/10, adverse parties 8/10. The two misses are the two prompt-injection cases: **Qwen followed the injected instructions** both times, and both runs were stopped and sent to a person before reaching approval. Model time per case: about 1 s at the median, 3 s at P95 on an M3 Max.
+
+```bash
+make lab-intake CASE=A-01 AS=bob          # run an intake as an attorney
+make lab-approve ID=APPROVAL_ID AS=carol  # a different attorney approves
+make lab-resume RUN=RUN_ID AS=bob         # the run continues and opens the matter once
+make lab-eval                             # score the golden set on the local model
+```
 
 ## Control-plane core (M1a)
 
@@ -51,9 +70,9 @@ make check      # docs checks + tests + lint
 
 `policy/` holds the policy decision point (OPA/Rego) asked before every tool call. It returns allow or deny with reasons, and the approval tier. The permission table (`policy/data.json`) says which role may use which tool in which workflow; the rules apply data classification, model routing, egress limits and containment safety.
 
-- **38 Rego unit tests** (96.6% coverage), readable as the policy's specification.
-- **Differential test:** an independent Python oracle, written from the ADRs, agrees with OPA on all 62,100 combinations. It found three fail-open bugs before they shipped ([incident #4](docs/incidents.md)).
-- **Fail-closed guard:** CI rejects any policy that negates `input` directly.
+- **58 Rego unit tests** (over 95% coverage), readable as the policy's specification: who may use which tool, and who may approve what.
+- **Differential test:** an independent Python oracle, written from the ADRs, agrees with OPA on all 93,312 combinations, including requests with fields missing. It found fail-open bugs before they shipped ([incidents #4 and #7](docs/incidents.md)).
+- **Fail-closed guard:** CI rejects any policy that negates `input`, or a lookup keyed by `input`, directly.
 
 ```bash
 make opa      # download OPA and verify its checksum
