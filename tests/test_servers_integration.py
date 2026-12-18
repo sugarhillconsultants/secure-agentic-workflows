@@ -125,7 +125,15 @@ def servers(db, opa_url):
         ("idp", "mcp-idp", build_idp_server),
     ):
         port = free_port()
-        cfg = Config(ISS, aud, db, opa_url, f"http://127.0.0.1:{port}/mcp", lambda: {"keys": [JWK]})
+        cfg = Config(
+            ISS,
+            aud,
+            db,
+            opa_url,
+            f"http://127.0.0.1:{port}/mcp",
+            lambda: {"keys": [JWK]},
+            kill_switch=KILL_SWITCH_OFF,
+        )
         out[name] = run_server(build(cfg), port)
     return out
 
@@ -134,13 +142,33 @@ PARALEGAL = lambda: mint("mcp-matters", "orchestrator", ["paralegal"])  # noqa: 
 EXECUTOR = lambda: mint("mcp-idp", "soc-executor", ["soc_executor_agent"], sub="svc-exec")  # noqa: E731
 
 
-def ht_args(**over):
+KILL_SWITCH_OFF = "/nonexistent/saw-kill-switch"  # the file is absent: switch not engaged
+
+
+def fresh_ip():
+    """A unique synthetic address (CGNAT range: not protected, not shared)."""
+    n = uuid.uuid4().int
+    return f"100.{64 + n % 64}.{(n >> 8) % 256}.{(n >> 16) % 254 + 1}"
+
+
+def evidence(db, kind="corroborated", token="HT-01"):
+    """Plant a synthetic incident (saw.soc_replay) and return its ID."""
+    from saw import pg, soc_replay
+
+    with pg.connect(db) as conn:
+        if kind == "corroborated":
+            return soc_replay.corroborated(conn, fresh_ip(), decoy_id=token)
+        return soc_replay.single_source(conn, fresh_ip(), decoy_id=token)
+
+
+def ht_args(db, kind="corroborated", **over):
+    """Arguments for honeytoken_disable on a freshly planted incident that used the token."""
+    token = over.get("token_id", "HT-01")
+    used = token if token.startswith("HT-") else "HT-01"
     args = {
-        "token_id": "HT-01",
+        "incident_id": evidence(db, kind, used),
+        "token_id": token,
         "idempotency_key": str(uuid.uuid4()),
-        "corroborating_signals": 3,
-        "evidence_age_s": 60,
-        "actions_remaining": 2,
     }
     return {**args, **over}
 
@@ -244,24 +272,25 @@ def test_tier2_containment_still_refused_until_workflow_d_approvals(servers):
             servers["idp"],
             EXECUTOR(),
             "idp_revoke_sessions",
-            {"user": "alice", "idempotency_key": "k", "evidence_age_s": 30, "actions_remaining": 2},
+            {"incident_id": "INC-X", "user": "alice", "idempotency_key": "k"},
         )
 
 
-def test_single_signal_containment_escalates_and_is_refused(servers):
+def test_single_source_containment_is_held_not_run(servers, db):
+    """One independent source (deception only) never contains automatically (ADR 0016)."""
+    from saw.mcp_call import call_tool
+
+    before = times_disabled(db)
+    out = call_tool(servers["idp"], EXECUTOR(), "honeytoken_disable", ht_args(db, "single"))
+    assert out["status"] == "approval_required" and out["tier"] == 2
+    assert times_disabled(db) == before
+
+
+def test_target_not_in_the_evidence_is_refused(servers, db):
     from saw.mcp_call import ToolCallFailed, call_tool
 
-    with pytest.raises(ToolCallFailed, match="tier 2"):
-        call_tool(
-            servers["idp"], EXECUTOR(), "honeytoken_disable", ht_args(corroborating_signals=1)
-        )
-
-
-def test_non_synthetic_target_denied(servers):
-    from saw.mcp_call import ToolCallFailed, call_tool
-
-    with pytest.raises(ToolCallFailed, match="synthetic"):
-        call_tool(servers["idp"], EXECUTOR(), "honeytoken_disable", ht_args(token_id="REAL-1"))
+    with pytest.raises(ToolCallFailed, match="wrong attribution"):
+        call_tool(servers["idp"], EXECUTOR(), "honeytoken_disable", ht_args(db, token_id="REAL-1"))
 
 
 # ---------------------------------------------------------------- exactly once
@@ -271,24 +300,24 @@ def test_same_key_twice_acts_once(servers, db):
     from saw.mcp_call import call_tool
 
     before = times_disabled(db, "HT-02")
-    args = ht_args(token_id="HT-02")
+    args = ht_args(db, token_id="HT-02")
     first = call_tool(servers["idp"], EXECUTOR(), "honeytoken_disable", args)
     second = call_tool(servers["idp"], EXECUTOR(), "honeytoken_disable", args)
     assert (first["replayed"], second["replayed"]) == (False, True)
     assert times_disabled(db, "HT-02") == before + 1
 
 
-def test_reused_key_for_different_request_refused(servers):
+def test_reused_key_for_different_request_refused(servers, db):
     from saw.mcp_call import ToolCallFailed, call_tool
 
     key = str(uuid.uuid4())
-    call_tool(servers["idp"], EXECUTOR(), "honeytoken_disable", ht_args(idempotency_key=key))
+    call_tool(servers["idp"], EXECUTOR(), "honeytoken_disable", ht_args(db, idempotency_key=key))
     with pytest.raises(ToolCallFailed, match="different request"):
         call_tool(
             servers["idp"],
             EXECUTOR(),
             "honeytoken_disable",
-            ht_args(idempotency_key=key, token_id="HT-02"),
+            ht_args(db, idempotency_key=key, token_id="HT-02"),
         )
 
 
@@ -307,12 +336,7 @@ def test_crash_after_send_then_recovery_acts_exactly_once(servers, db):
             [
                 (
                     "honeytoken_disable",
-                    {
-                        "token_id": "HT-01",
-                        "corroborating_signals": 3,
-                        "evidence_age_s": 60,
-                        "actions_remaining": 2,
-                    },
+                    {"incident_id": evidence(db), "token_id": "HT-01"},
                 )
             ],
         )

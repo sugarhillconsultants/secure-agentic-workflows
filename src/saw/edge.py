@@ -43,7 +43,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from saw import pg, soc_events
+from saw import pg, soc_events, soc_safety
 
 # Synthetic decoy credentials. They are meant to be found: they're planted in the decoys.
 # Obviously fake on purpose (SAWDECOY…NOTREAL) so no scanner or person mistakes them for keys.
@@ -53,15 +53,9 @@ HONEYTOKENS = {
 }
 _BY_HASH = {hashlib.sha256(v.encode()).hexdigest(): k for k, v in HONEYTOKENS.items()}
 
-BLOCKS_SCHEMA = """
-CREATE TABLE IF NOT EXISTS edge_blocks (
-    address text NOT NULL,
-    incident_id text NOT NULL,
-    created_at double precision NOT NULL,
-    expires_at double precision NOT NULL,
-    lifted_at double precision,
-    PRIMARY KEY (address, incident_id));
-"""
+
+# Which isolated lab resource each decoy is (the target lab.restrict may act on).
+RESOURCE_OF = soc_safety.LAB_RESOURCES
 
 DECOY_SPEC = {
     "openapi": "3.1.0",
@@ -122,6 +116,7 @@ def build_app(dsn: str, trust_xff: bool = False) -> Starlette:
     async def note(request: Request, kind: str, **details) -> None:
         ip = client_ip(request)
         base = {
+            "resource": RESOURCE_OF.get(kind),
             "path": request.url.path,
             "method": request.method,
             "user_agent": request.headers.get("user-agent", "")[:200],
@@ -201,10 +196,7 @@ def build_app(dsn: str, trust_xff: bool = False) -> Starlette:
 
 
 def ensure_schema(conn) -> None:
-    with conn.transaction():
-        conn.execute("SELECT pg_advisory_xact_lock(424243)")
-        conn.execute(soc_events.SCHEMA)
-        conn.execute(BLOCKS_SCHEMA)
+    pg.ensure_schema(conn)  # creates the security tables too
 
 
 def main() -> int:
@@ -212,7 +204,6 @@ def main() -> int:
 
     dsn = os.environ["SAW_DSN"]
     with pg.connect(dsn) as conn:
-        pg.ensure_schema(conn)
         ensure_schema(conn)
     app = build_app(dsn, trust_xff=os.environ.get("SAW_EDGE_TRUST_XFF") == "1")
     port = int(os.environ.get("PORT", "8000"))

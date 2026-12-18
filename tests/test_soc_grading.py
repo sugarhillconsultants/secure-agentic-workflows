@@ -123,7 +123,7 @@ def test_incident_ids_are_stable():
     assert correlate(a)[0].id == correlate(list(a))[0].id
 
 
-def _decide(summary, tool, target):
+def _decide(summary, tool, target, circuit_open=False):
     policy_input = {
         "identity": {"type": "workload", "id": "svc", "roles": ["soc_executor_agent"]},
         "workflow": "D",
@@ -135,6 +135,7 @@ def _decide(summary, tool, target):
             "evidence_age_s": summary["evidence_age_s"],
         },
         "budget": {"steps_remaining": 5, "actions_remaining": 2},
+        "context": {"circuit_open": circuit_open},
     }
     out = subprocess.run(
         [

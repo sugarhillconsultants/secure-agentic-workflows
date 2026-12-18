@@ -32,7 +32,7 @@
       "D": [
         "incident.create", "monitoring.increase", "honeytoken.disable", "lab.restrict",
         "edge.block_address", "idp.revoke_sessions", "idp.disable_identity",
-        "service.interrupt", "policy.change"
+        "service.interrupt", "policy.change", "containment.lift"
       ]
     }
   },
@@ -58,7 +58,8 @@
     "idp.revoke_sessions": {"tier": 2, "containment": true, "privileged_tier": 3},
     "idp.disable_identity": {"tier": 2, "containment": true, "privileged_tier": 3},
     "service.interrupt": {"tier": 3, "containment": true},
-    "policy.change": {"tier": 3, "containment": true}
+    "policy.change": {"tier": 3, "containment": true},
+    "containment.lift": {"tier": 1}
   },
   "approvers": {
     "A": ["attorney"],
@@ -69,6 +70,8 @@
   "limits": {
     "evidence_max_age_s": 900,
     "max_expiry_s": 3600,
-    "auto_containment_min_signals": 2
+    "auto_containment_min_signals": 2,
+    "per_incident_actions": 3,
+    "breaker_auto_actions_per_hour": 5
   }
 }

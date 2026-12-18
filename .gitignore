@@ -10,3 +10,4 @@ sbom*.json
 lab/.env
 lab/.secrets.json
 lab/out/
+lab/killswitch/ENGAGED

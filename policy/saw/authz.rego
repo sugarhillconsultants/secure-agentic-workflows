@@ -8,6 +8,7 @@
 #   target:     tool-specific facts (provider, verified_party, privileged, expires_in_s, ...)
 #   context:    {confidence}                       (Workflow B extraction)
 #   incident:   {corroborating_signals, evidence_age_s}   (Workflow D)
+#   context:    {circuit_open}                            (Workflow D, M3a-2)
 #   budget:     {steps_remaining, actions_remaining}
 #
 # Output (data.saw.authz.decision):
@@ -180,3 +181,13 @@ corroborated if {
 	is_number(input.incident.corroborating_signals)
 	input.incident.corroborating_signals >= data.limits.auto_containment_min_signals
 }
+
+# Circuit breaker (ADR 0016, M3a-2): the containment server counts its own recent automatic
+# actions; while the breaker is open, every containment action needs a person. Only an explicit
+# boolean `false` counts as closed: missing or mistyped means open.
+escalations contains 2 if {
+	tool_def.containment
+	not circuit_closed
+}
+
+circuit_closed if input.context.circuit_open == false

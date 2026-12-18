@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-kill lab-unkill
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -98,6 +98,15 @@ lab-approve:
 
 lab-reject:
 	$(WF) reject $(ID) --as $(AS)
+
+# Kill switch for Workflow D containment (operator only; see lab/killswitch/README.md).
+lab-kill:
+	touch lab/killswitch/ENGAGED
+	@echo "kill switch ENGAGED: the containment server refuses all containment"
+
+lab-unkill:
+	rm -f lab/killswitch/ENGAGED
+	@echo "kill switch released"
 
 # Golden set on the local model. Resets the lab's matters to the seed. REPEAT=3 for variability.
 REPEAT ?= 1

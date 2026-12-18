@@ -240,3 +240,15 @@ def test_policy_drift_check_compares_names_and_contents(monkeypatch):
         "approve.rego: not loaded",
         "authz.rego: OPA has an old version",
     ]
+
+
+def test_kill_switch_is_mounted_read_only_into_the_containment_server_only():
+    """ADR 0016: the kill switch is outside every agent's reach."""
+    idp = COMPOSE["services"]["mcp-idp"]
+    assert idp["environment"]["SAW_KILL_SWITCH"] == "/run/saw/killswitch/ENGAGED"
+    assert idp["volumes"] == ["./killswitch:/run/saw/killswitch:ro"]
+    others = [n for n, svc in COMPOSE["services"].items() if n != "mcp-idp"]
+    for name in others:
+        mounts = " ".join(COMPOSE["services"][name].get("volumes", []) or [])
+        assert "killswitch" not in mounts, name
+    assert "lab/killswitch/ENGAGED" in (ROOT / ".gitignore").read_text()

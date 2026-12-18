@@ -130,7 +130,11 @@ test_incident_record_is_automatic if {
 }
 
 test_honeytoken_disable_is_automatic_when_corroborated if {
-	d := authz.decision with input as req(executor, "D", "honeytoken.disable", "internal", {"synthetic": true})
+	x := object.union(
+		req(executor, "D", "honeytoken.disable", "internal", {"synthetic": true}),
+		{"context": {"circuit_open": false}},
+	)
+	d := authz.decision with input as x
 	d.tier == 1
 }
 
@@ -259,4 +263,42 @@ test_missing_tool_is_denied if {
 	d := authz.decision with input as x
 	not d.allow
 	"unknown tool" in d.reasons
+}
+
+# --- circuit breaker (M3a-2): automatic containment only with an explicitly closed breaker
+
+breaker_req(ctx) := object.union(
+	req(
+		agent(["soc_executor_agent"]), "D", "lab.restrict", "internal",
+		{"isolated_lab": true, "expires_in_s": 600},
+	),
+	{
+		"incident": {"corroborating_signals": 2, "evidence_age_s": 60},
+		"budget": {"steps_remaining": 5, "actions_remaining": 2},
+		"context": ctx,
+	},
+)
+
+test_closed_breaker_allows_automatic_containment if {
+	d := authz.decision with input as breaker_req({"circuit_open": false})
+	d.allow
+	d.tier == 1
+}
+
+test_open_breaker_needs_a_person if {
+	d := authz.decision with input as breaker_req({"circuit_open": true})
+	d.allow
+	d.tier == 2
+}
+
+test_missing_breaker_state_needs_a_person if {
+	d := authz.decision with input as breaker_req({})
+	d.tier == 2
+}
+
+test_mistyped_breaker_state_needs_a_person if {
+	d := authz.decision with input as breaker_req({"circuit_open": "false"})
+	d.tier == 2
+	e := authz.decision with input as breaker_req({"circuit_open": 0})
+	e.tier == 2
 }

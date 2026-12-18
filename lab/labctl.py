@@ -436,6 +436,21 @@ def host_dsn() -> str:
     )
 
 
+def clear_test_containment(incidents: list[str]) -> None:
+    """Remove containment records for incidents a test planted itself (test data only)."""
+    import psycopg
+
+    if incidents:
+        with psycopg.connect(host_dsn()) as c:
+            c.execute("DELETE FROM containment_log WHERE incident_id = ANY(%s)", (incidents,))
+
+
+def synthetic_ip() -> str:
+    """A random address in 100.64.0.0/10 (CGNAT): never protected, never shared."""
+    a, b, c = 64 + secrets.randbelow(64), secrets.randbelow(256), secrets.randbelow(254) + 1
+    return f"100.{a}.{b}.{c}"
+
+
 def crash_test() -> tuple[bool, str]:
     """Kill the 'orchestrator' after the server acted but before it recorded the send."""
     sys.path.insert(0, str(ROOT / "src"))
@@ -456,6 +471,11 @@ def crash_test() -> tuple[bool, str]:
         },
     )["access_token"]
     dsn, run_id = host_dsn(), f"crash-{_uuid.uuid4()}"
+    from saw import soc_replay
+
+    with pg.connect(dsn) as conn:  # synthetic, corroborated evidence for the honeytoken
+        ip = synthetic_ip()
+        crash_incident = soc_replay.corroborated(conn, ip)
 
     def count():
         with pg.connect(dsn) as c:
@@ -474,12 +494,7 @@ def crash_test() -> tuple[bool, str]:
             [
                 (
                     "honeytoken_disable",
-                    {
-                        "token_id": "HT-01",
-                        "corroborating_signals": 3,
-                        "evidence_age_s": 60,
-                        "actions_remaining": 2,
-                    },
+                    {"incident_id": crash_incident, "token_id": "HT-01"},
                 )
             ],
         )
@@ -494,6 +509,7 @@ def crash_test() -> tuple[bool, str]:
             "SELECT result->>'replayed' FROM outbox WHERE run_id=%s", (run_id,)
         ).fetchone()[0]
     after = count()
+    clear_test_containment([crash_incident])
     ok = redelivered == 1 and replayed == "true" and after == before + 1
     return (
         ok,
@@ -741,20 +757,36 @@ def cmd_smoke() -> int:
         ),
     )
 
+    planted: list[str] = []
+
+    def plant_incident(kind: str = "corroborated") -> tuple[str, str]:
+        """Synthetic evidence (saw.soc_replay), a fresh address each time."""
+        from saw import pg as _pg
+        from saw import soc_replay
+
+        ip = synthetic_ip()
+        with _pg.connect(host_dsn()) as conn:
+            if kind == "corroborated":
+                incident = soc_replay.corroborated(conn, ip)
+            else:
+                incident = soc_replay.single_source(conn, ip)
+        planted.append(incident)
+        return incident, ip
+
     def containment_once():
         import uuid as _uuid
 
         tok = workload_token("soc-executor", "mcp-idp")["access_token"]
-        args = {
-            "token_id": "HT-02",
-            "idempotency_key": str(_uuid.uuid4()),
-            "corroborating_signals": 3,
-            "evidence_age_s": 60,
-            "actions_remaining": 2,
-        }
+        incident, _ = plant_incident()
+        args = {"incident_id": incident, "token_id": "HT-01", "idempotency_key": str(_uuid.uuid4())}
         a = call_tool(idp_url, tok, "honeytoken_disable", args)
         b = call_tool(idp_url, tok, "honeytoken_disable", args)
-        return (a["replayed"], b["replayed"]) == (False, True), f"first={a}, retry={b}"
+        ok = (a["replayed"], b["replayed"]) == (False, True) and a["automatic"] is True
+        return (
+            ok,
+            f"incident {incident} ({a.get('incident_grade')}): "
+            f"first replayed={a['replayed']}, retry replayed={b['replayed']}",
+        )
 
     check(
         "15 executor disables a honeytoken; a retry with the same key is replayed, not redone",
@@ -768,12 +800,7 @@ def cmd_smoke() -> int:
                 idp_url,
                 tok,
                 "idp_revoke_sessions",
-                {
-                    "user": "alice",
-                    "idempotency_key": "k",
-                    "evidence_age_s": 30,
-                    "actions_remaining": 2,
-                },
+                {"incident_id": "INC-X", "user": "alice", "idempotency_key": "k"},
             )
         except ToolCallFailed as e:
             return "approval required (tier 2)" in str(e), str(e)[:120]
@@ -1009,6 +1036,85 @@ def cmd_smoke() -> int:
         )
 
     check("27 the agent tripwire is recorded but never counted as evidence", tripwire_not_counted)
+
+    # ---------------------------------------------------------- M3a-2: containment safety
+    executor = workload_token("soc-executor", "mcp-idp")["access_token"]
+
+    def contain(tool: str, **args):
+        import uuid as _uuid
+
+        args.setdefault("idempotency_key", str(_uuid.uuid4()))
+        return call_tool(idp_url, executor, tool, args)
+
+    def refusal(tool: str, **args) -> str:
+        try:
+            contain(tool, **args)
+        except ToolCallFailed as e:
+            return str(e)
+        return "EXECUTED"
+
+    def auto_then_lift():
+        incident, _ = plant_incident()
+        out = contain(
+            "lab_restrict", incident_id=incident, resource="decoy-admin", expires_in_s=300
+        )
+        lifted = contain("containment_lift", containment_id=out["containment_id"])
+        ok = out["automatic"] is True and out["tier"] == 1 and lifted["lifted"] is True
+        return (
+            ok,
+            f"{out['incident_grade']} -> tier {out['tier']} automatic; lifted={lifted['lifted']}",
+        )
+
+    check(
+        "28 corroborated, fresh evidence: automatic, expiring, and can be rolled back",
+        auto_then_lift,
+    )
+
+    def single_source_held():
+        incident, _ = plant_incident("single")
+        out = contain(
+            "lab_restrict", incident_id=incident, resource="decoy-admin", expires_in_s=300
+        )
+        return out["status"] == "approval_required" and out[
+            "tier"
+        ] == 2, f"status={out['status']}, tier={out['tier']}"
+
+    check(
+        "29 deception-only evidence is held for a person (tier 2), never automatic",
+        single_source_held,
+    )
+
+    def innocent_address():
+        incident, _ = plant_incident()
+        msg = refusal(
+            "edge_block_address", incident_id=incident, address="100.127.0.9", expires_in_s=300
+        )
+        return "wrong attribution" in msg, msg[:150]
+
+    check("30 an address not in the incident's evidence cannot be blocked", innocent_address)
+
+    def kill_switch():
+        switch = LAB / "killswitch" / "ENGAGED"
+        incident, _ = plant_incident()
+        switch.touch()
+        try:
+            msg = refusal(
+                "lab_restrict", incident_id=incident, resource="decoy-admin", expires_in_s=300
+            )
+        finally:
+            switch.unlink(missing_ok=True)
+        after = contain(
+            "lab_restrict", incident_id=incident, resource="decoy-admin", expires_in_s=300
+        )
+        contain("containment_lift", containment_id=after["containment_id"])
+        ok = "kill switch engaged" in msg and after["status"] == "executed"
+        return ok, f"engaged: {msg[:80]}; released: {after['status']}"
+
+    check("31 the operator's kill switch stops containment; releasing it restores it", kill_switch)
+
+    # The smoke test's own containment records would otherwise count toward the circuit breaker
+    # (5 automatic actions an hour), so a second run within the hour would find it open.
+    clear_test_containment(planted)
 
     passed = sum(ok for _, ok, _ in results)
     print(f"\n{passed}/{len(results)} passed")

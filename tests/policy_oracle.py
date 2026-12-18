@@ -41,6 +41,8 @@ BASE_TIER = {
     "idp.disable_identity": 2,
     "service.interrupt": 3,
     "policy.change": 3,
+    # Recovery (ADR 0016 "expiry and rollback"): lifting a containment only restores access.
+    "containment.lift": 1,
 }
 CONTAINMENT = {
     "honeytoken.disable",
@@ -122,4 +124,7 @@ def decide(i: dict) -> dict:
         sig = _num(inc, "corroborating_signals")
         if sig is None or sig < AUTO_MIN_SIGNALS:
             tier = max(tier, 2)
+    # Circuit breaker: only an explicit boolean False means closed (bool, not 0 or "false").
+    if tool in CONTAINMENT and ctx.get("circuit_open") is not False:
+        tier = max(tier, 2)
     return {"allow": True, "tier": tier, "reasons": []}

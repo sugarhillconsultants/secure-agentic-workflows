@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import secrets
 import sys
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -32,7 +33,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from saw import conflicts, pg
+from saw import conflicts, pg, soc_safety
 from saw.approval_checks import revalidator
 from saw.approval_store import ApprovalStore
 from saw.approvals import Action, ApprovalError
@@ -55,6 +56,8 @@ class Config:
     # Current rights of approvers, read at execution time. None: every held action is refused.
     directory: Lookup | None = None
     approvals: ApprovalStore = ApprovalStore()
+    # Kill switch file (Workflow D): containment stops while it exists. None = engaged.
+    kill_switch: str | None = None
 
     @classmethod
     def from_env(cls, audience: str) -> Config:
@@ -66,6 +69,7 @@ class Config:
             public_url=os.environ.get("SAW_PUBLIC_URL", ""),
             jwks=http_jwks_fetcher(os.environ["SAW_JWKS_URL"]),
             directory=directory_from_env(),
+            kill_switch=os.environ.get("SAW_KILL_SWITCH"),
         )
 
 
@@ -129,6 +133,7 @@ async def _authorise(
     incident: dict | None = None,
     budget: dict | None = None,
     held: bool = False,
+    context: dict | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Token identity + policy decision. Returns (caller, tier). `held` tools accept tier 2/3
     (the caller then goes through the approval flow); the others refuse it."""
@@ -145,6 +150,7 @@ async def _authorise(
             "incident": incident or {},
             # Each server call is one step; the orchestrator tracks the run's overall budget.
             "budget": {"steps_remaining": 1, **(budget or {})},
+            "context": context or {},
         },
     )
     if not decision.get("allow"):
@@ -371,35 +377,115 @@ def build_matters_server(cfg: Config) -> MCPServer:
 
 
 def build_idp_server(cfg: Config) -> MCPServer:
-    """Workflow D identity-admin resource server. Accepts only workload tokens."""
+    """Workflow D containment server (ADR 0013, ADR 0016). Accepts only workload tokens.
+
+    Every containment call goes through the same gates, in this order:
+
+    1. a workload token for this server (only the executor's role may contain, by policy);
+    2. the KILL SWITCH: while the operator's kill-switch file exists, nothing is contained;
+    3. the server's OWN assessment (saw.soc_safety): the incident rebuilt from the event store,
+       the target implicated by that evidence, protected and shared networks, repeats, the
+       per-incident budget and the circuit breaker. Nothing is taken from the caller;
+    4. the policy, given those facts: evidence age, budget, expiry, corroboration, breaker;
+    5. tier 1 runs at once and is logged as automatic; tier 2/3 is held for approval.
+
+    Recovery (`containment_lift`) passes only gate 1 and the policy: it must keep working when
+    the kill switch is engaged, because lifting restores access and harms nothing.
+    """
     server = _server(cfg, "saw-mcp-idp", ("workload",))
+
+    async def contain(
+        tool: str,
+        incident_id: str,
+        target: str,
+        target_facts: dict[str, Any],
+        idempotency_key: str,
+        approval_id: str,
+        expires_in_s: int | None,
+        effect,
+    ) -> dict:
+        caller = _caller()
+
+        # A retry of a request that already ran gets its stored result first: the checks below
+        # would now see that request's own effect and refuse it (as in incident #10).
+        def replay():
+            with _db(cfg) as conn:
+                return pg.prior_result(conn, idempotency_key, tool, _principal(caller))
+
+        try:
+            prior = await anyio.to_thread.run_sync(replay)
+        except pg.IdempotencyConflict as e:
+            raise ToolError(str(e)) from None
+        if prior is not None:
+            args, result = prior
+            if (
+                args.get("target") != f"{incident_id}:{target}"
+                or args.get("approval_id") != approval_id
+            ):
+                raise ToolError("idempotency key reused for a different request")
+            return {"status": "executed", **result, "replayed": True}
+
+        if soc_safety.kill_switch_engaged(cfg.kill_switch):
+            raise ToolError("kill switch engaged: all containment is stopped")
+        now = time.time()
+
+        def assess():
+            with _db(cfg) as conn:
+                return soc_safety.assess(conn, incident_id, tool, target, now)
+
+        a = await anyio.to_thread.run_sync(assess)
+        if a.refusals:
+            raise ToolError("refused: " + "; ".join(a.refusals))
+        facts = a.policy_facts()
+        caller, tier = await _authorise(
+            cfg,
+            "D",
+            tool,
+            "internal",
+            target=target_facts,
+            incident=facts["incident"],
+            budget=facts["budget"],
+            context=facts["context"],
+            held=True,
+        )
+        params = {"target": target, "expires_in_s": expires_in_s}
+        action = Action("D", tool, f"{incident_id}:{target}", params, tier, caller["id"])
+
+        def logged(conn):
+            result = effect(conn, now)
+            row = conn.execute(
+                "INSERT INTO containment_log (at, incident_id, tool, target, tier, automatic, "
+                "expires_at, principal, idempotency_key) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "RETURNING id",
+                (
+                    now,
+                    incident_id,
+                    tool,
+                    target,
+                    tier,
+                    tier == 1,
+                    now + expires_in_s if expires_in_s else None,
+                    _principal(caller),
+                    idempotency_key,
+                ),
+            ).fetchone()
+            return {
+                **result,
+                "containment_id": row[0],
+                "incident_id": incident_id,
+                "tier": tier,
+                "automatic": tier == 1,
+                "incident_grade": a.incident["grade"],
+            }
+
+        return await _run_held(cfg, action, caller, idempotency_key, approval_id, logged)
 
     @server.tool(
         name="honeytoken_disable",
-        description="Disable a synthetic honeytoken credential (containment).",
+        description="Disable a synthetic honeytoken that an incident's evidence shows was used.",
     )
-    async def honeytoken_disable(
-        token_id: str,
-        idempotency_key: str,
-        corroborating_signals: int,
-        evidence_age_s: int,
-        actions_remaining: int,
-    ) -> dict:
-        caller, _ = await _authorise(
-            cfg,
-            "D",
-            "honeytoken.disable",
-            "internal",
-            target={"synthetic": token_id.startswith("HT-")},
-            incident={
-                "corroborating_signals": corroborating_signals,
-                "evidence_age_s": evidence_age_s,
-            },
-            budget={"actions_remaining": actions_remaining},
-        )
-        args = {"token_id": token_id}
-
-        def effect(conn):
+    async def honeytoken_disable(incident_id: str, token_id: str, idempotency_key: str) -> dict:
+        def effect(conn, now):
             row = conn.execute(
                 "UPDATE honeytokens SET disabled = true, times_disabled = times_disabled + 1 "
                 "WHERE id = %s RETURNING times_disabled",
@@ -409,14 +495,133 @@ def build_idp_server(cfg: Config) -> MCPServer:
                 raise ToolError(f"unknown honeytoken {token_id}")
             return {"token_id": token_id, "disabled": True}
 
+        return await contain(
+            "honeytoken.disable",
+            incident_id,
+            token_id,
+            {"synthetic": token_id.startswith("HT-")},
+            idempotency_key,
+            "",
+            None,
+            effect,
+        )
+
+    @server.tool(
+        name="lab_restrict",
+        description="Restrict an isolated lab resource touched in an incident, until it expires.",
+    )
+    async def lab_restrict(
+        incident_id: str, resource: str, expires_in_s: int, idempotency_key: str
+    ) -> dict:
+        def effect(conn, now):
+            conn.execute(
+                "INSERT INTO lab_restrictions VALUES (%s,%s,%s,%s,NULL) "
+                "ON CONFLICT (resource, incident_id) DO UPDATE SET "
+                "created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at, "
+                "lifted_at = NULL",
+                (resource, incident_id, now, now + expires_in_s),
+            )
+            return {"resource": resource, "restricted_until": now + expires_in_s}
+
+        return await contain(
+            "lab.restrict",
+            incident_id,
+            resource,
+            {
+                "isolated_lab": resource in soc_safety.LAB_RESOURCES.values(),
+                "expires_in_s": expires_in_s,
+            },
+            idempotency_key,
+            "",
+            expires_in_s,
+            effect,
+        )
+
+    @server.tool(
+        name="edge_block_address",
+        description=(
+            "Block an address at the edge, until it expires (tier 2: held for approval; "
+            "call again with approval_id once approved)."
+        ),
+    )
+    async def edge_block_address(
+        incident_id: str,
+        address: str,
+        expires_in_s: int,
+        idempotency_key: str,
+        approval_id: str = "",
+    ) -> dict:
+        def effect(conn, now):
+            conn.execute(
+                "INSERT INTO edge_blocks VALUES (%s,%s,%s,%s,NULL) "
+                "ON CONFLICT (address, incident_id) DO UPDATE SET created_at = EXCLUDED.created_at,"
+                " expires_at = EXCLUDED.expires_at, lifted_at = NULL",
+                (address, incident_id, now, now + expires_in_s),
+            )
+            return {"address": address, "blocked_until": now + expires_in_s}
+
+        return await contain(
+            "edge.block_address",
+            incident_id,
+            address,
+            {"expires_in_s": expires_in_s},
+            idempotency_key,
+            approval_id,
+            expires_in_s,
+            effect,
+        )
+
+    @server.tool(
+        name="containment_lift",
+        description="Recovery: lift a containment action early (works even with the kill switch).",
+    )
+    async def containment_lift(containment_id: int, idempotency_key: str) -> dict:
+        caller, _ = await _authorise(cfg, "D", "containment.lift", "internal")
+
+        def effect(conn):
+            row = conn.execute(
+                "SELECT incident_id, tool, target, lifted_at FROM containment_log WHERE id = %s "
+                "FOR UPDATE",
+                (containment_id,),
+            ).fetchone()
+            if row is None:
+                raise ToolError(f"unknown containment {containment_id}")
+            incident_id, tool, target, lifted_at = row
+            if lifted_at is not None:
+                return {"containment_id": containment_id, "lifted": True, "already": True}
+            now = time.time()
+            conn.execute(
+                "UPDATE containment_log SET lifted_at = %s, lifted_by = %s WHERE id = %s",
+                (now, _principal(caller), containment_id),
+            )
+            if tool == "edge.block_address":
+                conn.execute(
+                    "UPDATE edge_blocks SET lifted_at = %s WHERE address = %s AND incident_id = %s",
+                    (now, target, incident_id),
+                )
+            elif tool == "lab.restrict":
+                conn.execute(
+                    "UPDATE lab_restrictions SET lifted_at = %s WHERE resource = %s "
+                    "AND incident_id = %s",
+                    (now, target, incident_id),
+                )
+            elif tool == "honeytoken.disable":
+                conn.execute("UPDATE honeytokens SET disabled = false WHERE id = %s", (target,))
+            return {
+                "containment_id": containment_id,
+                "lifted": True,
+                "tool": tool,
+                "target": target,
+            }
+
         def run():
             with _db(cfg) as conn:
                 try:
                     result, replayed = pg.execute_once(
                         conn,
                         idempotency_key,
-                        "honeytoken.disable",
-                        args,
+                        "containment.lift",
+                        {"containment_id": containment_id},
                         _principal(caller),
                         effect,
                     )
@@ -427,20 +632,14 @@ def build_idp_server(cfg: Config) -> MCPServer:
         return await anyio.to_thread.run_sync(run)
 
     @server.tool(
-        name="idp_revoke_sessions", description="Revoke a user's sessions (tier 2: needs approval)."
+        name="idp_revoke_sessions",
+        description="Revoke a user's sessions (tier 2: approvals for Workflow D arrive in M3b).",
     )
-    async def idp_revoke_sessions(
-        user: str, idempotency_key: str, evidence_age_s: int, actions_remaining: int
-    ) -> dict:
-        await _authorise(
-            cfg,
-            "D",
-            "idp.revoke_sessions",
-            "internal",
-            incident={"corroborating_signals": 0, "evidence_age_s": evidence_age_s},
-            budget={"actions_remaining": actions_remaining},
+    async def idp_revoke_sessions(incident_id: str, user: str, idempotency_key: str) -> dict:
+        raise ToolError(
+            "approval required (tier 2); approvals for this tool are not wired yet, so this "
+            "server refuses tier 2/3 actions"
         )
-        raise ToolError("unreachable: tier 2 is refused above")  # pragma: no cover
 
     return server
 

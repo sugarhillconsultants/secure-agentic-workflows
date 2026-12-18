@@ -99,6 +99,11 @@ services:
     environment:
       <<: *mcpenv
       SAW_PUBLIC_URL: http://localhost:8702/mcp
+      # Kill switch (M3a-2): containment stops while this file exists. Mounted read-only, so
+      # nothing in the lab can set or clear it; only the operator (make lab-kill / lab-unkill).
+      SAW_KILL_SWITCH: /run/saw/killswitch/ENGAGED
+    volumes:
+      - ./killswitch:/run/saw/killswitch:ro
     ports: ["127.0.0.1:8702:8000"]
 
   # People review and approve held actions here (M2a). Same image and hardening as the servers;
