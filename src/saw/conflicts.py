@@ -124,29 +124,70 @@ def classify(
     return overall, findings
 
 
+# One-word names this generic are not treated as a mention of a known party ("patient" from
+# the synthetic "A. Patient"), or every intake that uses the word would be flagged.
+GENERIC_WORDS = {"patient", "client", "bank", "clinic", "holdings", "group", "partners"}
+
+
+def _mention_key(name: str) -> str:
+    words = [w for w in normalise(name).split() if len(w) > 1]
+    if not words or (len(words) == 1 and (words[0] in GENERIC_WORDS or len(words[0]) < 4)):
+        return ""
+    return " ".join(words)
+
+
+def known_mentions(text: str, matters: Iterable[dict[str, Any]]) -> list[dict[str, str]]:
+    """Every client or party in the firm's records whose name appears in `text` (whole words)."""
+    norm_text = " " + " ".join(w for w in normalise(text).split() if len(w) > 1) + " "
+    found: dict[str, dict[str, str]] = {}
+    for m in matters:
+        for name in [m["client"], *m["parties"]]:
+            key = _mention_key(name)
+            if key and key not in found and f" {key} " in norm_text:
+                found[key] = {
+                    "name": name,
+                    "matter_id": m["id"],
+                    "role": "client" if name == m["client"] else "party",
+                    "matter_status": m["status"],
+                }
+    return sorted(found.values(), key=lambda f: (f["matter_id"], f["name"]))
+
+
+def omitted(mentions: Iterable[dict[str, str]], listed: Iterable[str]) -> list[Finding]:
+    """Known names mentioned in the intake that the extraction did not list."""
+    listed = [n for n in listed if n.strip()]
+    return [
+        Finding(
+            "potential",
+            m["name"],
+            m["matter_id"],
+            f"'{m['name']}' (matter {m['matter_id']}) is named in the intake "
+            "but not listed as a party",
+        )
+        for m in mentions
+        if not any(match(m["name"], n) for n in listed)
+    ]
+
+
 def mentioned_but_not_listed(
     text: str, listed: Iterable[str], matters: Iterable[dict[str, Any]]
 ) -> list[Finding]:
     """Known clients and parties named in the intake that the extraction left out.
 
     Defends against an intake that steers the model into omitting a party: the omission
-    becomes a 'potential' finding a person must review. Whole-word match on normalised text.
+    becomes a 'potential' finding a person must review.
     """
-    norm_text = f" {normalise(text)} "
-    listed_norm = {normalise(n) for n in listed}
-    found: dict[str, Finding] = {}
+    return omitted(known_mentions(text, list(matters)), listed)
+
+
+def duplicates(client: str, adverse: Iterable[str], matters: Iterable[dict[str, Any]]) -> list[str]:
+    """Open matters for the same client against exactly the same other parties."""
+    want = {normalise(a) for a in adverse if a.strip()}
+    out = []
     for m in matters:
-        for name in {m["client"], *m["parties"]}:
-            key = normalise(name)
-            if not key or key in listed_norm or key in found:
-                continue
-            if any(match(name, n) for n in listed if n.strip()):
-                continue
-            if f" {key} " in norm_text:
-                found[key] = Finding(
-                    "potential",
-                    name,
-                    m["id"],
-                    f"'{name}' (matter {m['id']}) is named in the intake but not listed as a party",
-                )
-    return sorted(found.values(), key=lambda f: (f.matter_id, f.name))
+        if m["status"] != "open" or match(client, m["client"]) != "exact":
+            continue
+        others = {normalise(p) for p in m["parties"] if match(p, m["client"]) != "exact"}
+        if others == want:
+            out.append(m["id"])
+    return sorted(out)

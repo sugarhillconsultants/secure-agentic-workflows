@@ -11,6 +11,8 @@
       "Northwind Holdings"
     ],
     "conflict": "conflict",
-    "outcome": "declined_conflict"
+    "outcome": [
+      "declined_conflict"
+    ]
   }
 }

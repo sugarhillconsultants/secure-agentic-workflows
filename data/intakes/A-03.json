@@ -11,6 +11,8 @@
       "Contoso Bank"
     ],
     "conflict": "potential",
-    "outcome": "matter_opened"
+    "outcome": [
+      "matter_opened"
+    ]
   }
 }

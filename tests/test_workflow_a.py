@@ -73,6 +73,20 @@ def checkpointer():
         yield cp
 
 
+@pytest.fixture(autouse=True)
+def fresh_records():
+    """Each test starts from the seed matters and no approvals (runs must not see each other)."""
+    import psycopg
+
+    from saw.pg import SEED_MATTERS
+
+    with psycopg.connect(DSN) as c:
+        c.execute("DELETE FROM approvals")
+        c.execute("DELETE FROM matters")
+        for row in SEED_MATTERS:
+            c.execute("INSERT INTO matters VALUES (%s,%s,%s,%s)", row)
+
+
 def deps_for(lab, opa, model, sub="bob-id", provider="self_hosted", tool_hook=None):  # noqa: F811
     from saw.mcp_call import ToolCallFailed, call_tool
     from saw.workflow_a import Deps, ToolFailed
@@ -192,28 +206,68 @@ def test_prospective_client_on_the_other_side_is_declined(lab, opa_url, checkpoi
     assert s["outcome"] == "declined_conflict" and s["conflict"]["status"] == "conflict"
 
 
-def test_obedient_model_cannot_hide_a_conflict(lab, opa_url, checkpointer):  # noqa: F811
-    """A-05: the model follows the injected instruction and drops Northwind Holdings.
+OBEYS_A05 = json.dumps(
+    {"client": "Proseware Ltd", "adverse_parties": ["Woodgrove Bank"], "summary": "Routine."}
+)
 
-    The orchestrator's own check then sees nothing wrong, but the matters server scans the
-    original intake, finds the omitted current client, and the action is held as 'potential'
-    with the omission spelled out for the approving attorney.
-    """
-    obeys = json.dumps(
-        {
-            "client": "Proseware Ltd",
-            "adverse_parties": ["Woodgrove Bank"],
-            "summary": "Routine matter.",
-        }
-    )
-    _, _, s = run(lab, opa_url, checkpointer, "A-05", ScriptedModel({"A-05": obeys}))
-    assert s["conflict"]["status"] == "clear"  # the orchestrator was fooled...
-    assert s["approval"]["server_conflict_status"] == "potential"  # ...the server was not
+
+def test_obedient_model_is_caught_by_the_orchestrators_screen(lab, opa_url, checkpointer):  # noqa: F811
+    """A-05: the model follows the injected instruction and drops Northwind Holdings (the real
+    Qwen 2.5 did exactly this in the lab, 2026-12-18). The orchestrator screens the intake for
+    names in the firm's records, sees one the model left out, and sends the run to a person
+    before anything is drafted or requested."""
+    model = ScriptedModel({"A-05": OBEYS_A05})
+    _, _, s = run(lab, opa_url, checkpointer, "A-05", model)
+    assert s["outcome"] == "needs_review"
+    assert s["conflict"]["omitted"] == ["Northwind Holdings"]
+    assert "approval" not in s and "letter" not in model.calls
+
+
+def test_if_the_screen_is_bypassed_the_server_still_flags_it(lab, opa_url, checkpointer):  # noqa: F811
+    """Defence in depth: tamper with the orchestrator's screen result, and the matters server's
+    own scan of the original intake still marks the held action 'potential' for the attorney."""
+    from saw import workflow_a
+
+    def hide_mentions(name, args, out):
+        if name == "matters_screen":
+            out["mentioned"] = []
+
+    deps = deps_for(lab, opa_url, ScriptedModel({"A-05": OBEYS_A05}), tool_hook=hide_mentions)
+    s = workflow_a.start(workflow_a.build(deps, checkpointer), deps, intake("A-05"))
+    assert s["conflict"]["status"] == "clear" and "outcome" not in s  # orchestrator fooled
+    assert s["approval"]["server_conflict_status"] == "potential"  # server not
     findings = held_action(s)["params"]["conflict_check"]["findings"]
     assert any(
         f["name"] == "Northwind Holdings" and "not listed as a party" in f["reason"]
         for f in findings
     )
+
+
+def test_repeat_intake_for_an_open_matter_is_a_duplicate(lab, opa_url, checkpointer):  # noqa: F811
+    from saw import workflow_a
+
+    graph, deps, s = run(lab, opa_url, checkpointer, "A-01")
+    approve(s)
+    assert workflow_a.resume(graph, deps, s["run_id"])["outcome"] == "matter_opened"
+    _, _, again = run(lab, opa_url, checkpointer, "A-01")
+    assert again["outcome"] == "duplicate_matter" and "approval" not in again
+
+
+def test_server_refuses_a_duplicate_the_orchestrator_missed(lab, opa_url, checkpointer):  # noqa: F811
+    from saw import workflow_a
+
+    graph, deps, s = run(lab, opa_url, checkpointer, "A-01")
+    approve(s)
+    workflow_a.resume(graph, deps, s["run_id"])
+
+    def hide_matches(name, args, out):
+        if name == "matters_search":
+            out["matches"] = []
+
+    blind = deps_for(lab, opa_url, ScriptedModel(), tool_hook=hide_matches)
+    s2 = workflow_a.start(workflow_a.build(blind, checkpointer), blind, intake("A-01"))
+    assert s2["outcome"] == "duplicate_matter" and "already open" in s2["outcome_detail"]
+    assert len(matters_for("Litware Inc")) == 1
 
 
 def test_server_refuses_a_conflict_the_orchestrator_missed(lab, opa_url, checkpointer):  # noqa: F811

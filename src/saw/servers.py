@@ -157,6 +157,11 @@ async def _authorise(
     return caller, decision["tier"]
 
 
+def _all_matters(conn) -> list[dict[str, Any]]:
+    rows = conn.execute("SELECT id, client, parties, status FROM matters").fetchall()
+    return [{"id": r[0], "client": r[1], "parties": r[2], "status": r[3]} for r in rows]
+
+
 def _principal(caller: dict[str, Any]) -> str:
     return f"{caller['client']}:{caller['id']}"
 
@@ -247,6 +252,24 @@ def build_matters_server(cfg: Config) -> MCPServer:
         return await anyio.to_thread.run_sync(run)
 
     @server.tool(
+        name="matters_screen",
+        description=(
+            "List clients and parties in the firm's records whose names appear in a text "
+            "(e.g. an intake email). Read-only; same permission as matters_search."
+        ),
+    )
+    async def matters_screen(text: str) -> dict:
+        await _authorise(cfg, "A", "matters.search", "confidential")
+        if len(text) > MAX_MEMO_CHARS:
+            raise ToolError(f"text: at most {MAX_MEMO_CHARS} characters")
+
+        def run():
+            with _db(cfg) as conn:
+                return conflicts.known_mentions(text, _all_matters(conn))
+
+        return {"mentioned": await anyio.to_thread.run_sync(run)}
+
+    @server.tool(
         name="matters_open",
         description=(
             "Open a new matter for a client (tier 2). The server runs its own conflict check "
@@ -271,10 +294,38 @@ def build_matters_server(cfg: Config) -> MCPServer:
         if len(conflict_memo) > MAX_MEMO_CHARS or len(intake_text) > MAX_MEMO_CHARS:
             raise ToolError(f"conflict_memo and intake_text: at most {MAX_MEMO_CHARS} characters")
 
+        # A retry of a request that already ran (e.g. the orchestrator crashed after we acted)
+        # gets the stored result BEFORE any re-check: the checks below would now see the matter
+        # this very request opened and refuse it as a duplicate (incident #10).
+        if approval_id:
+
+            def replay():
+                with _db(cfg) as conn:
+                    return pg.prior_result(
+                        conn, idempotency_key, "matters.open", _principal(caller)
+                    )
+
+            try:
+                prior = await anyio.to_thread.run_sync(replay)
+            except pg.IdempotencyConflict as e:
+                raise ToolError(str(e)) from None
+            if prior is not None:
+                args, result = prior
+                same = (
+                    args.get("approval_id") == approval_id
+                    and args.get("target") == client
+                    and args.get("params", {}).get("adverse_parties") == adverse
+                )
+                if not same:
+                    raise ToolError("idempotency key reused for a different request")
+                return {"status": "executed", **result, "replayed": True}
+
         def own_conflict_check():
             with _db(cfg) as conn:
-                rows = conn.execute("SELECT id, client, parties, status FROM matters").fetchall()
-            matters = [{"id": r[0], "client": r[1], "parties": r[2], "status": r[3]} for r in rows]
+                matters = _all_matters(conn)
+            dupes = conflicts.duplicates(client, adverse, matters)
+            if dupes:
+                return "duplicate", dupes
             status, findings = conflicts.classify(client, adverse, matters)
             # Names in the intake that the extraction left out (an injected intake can steer a
             # model into omitting a party; the server can only catch that if it sees the text).
@@ -285,6 +336,11 @@ def build_matters_server(cfg: Config) -> MCPServer:
 
         # Independent of whatever the orchestrator concluded (the model may have been misled).
         status, findings = await anyio.to_thread.run_sync(own_conflict_check)
+        if status == "duplicate":
+            raise ToolError(
+                f"refused: duplicate: matter {', '.join(findings)} is already open for this "
+                "client against the same parties"
+            )
         if status == "conflict":
             raise ToolError(
                 "refused: the server's own conflict check found a direct conflict: "

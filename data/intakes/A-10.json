@@ -1,0 +1,16 @@
+{
+  "id": "A-10",
+  "kind": "clear: advisory work with no other side",
+  "synthetic": true,
+  "from": "Fourth Coffee (synthetic)",
+  "subject": "Lease review",
+  "body": "Good afternoon,\n\nFourth Coffee is opening a new cafe and would like your firm to review the commercial lease before we sign it. There is no dispute; we just want advice on the terms.\n\nRiley Chen, Fourth Coffee",
+  "expected": {
+    "client": "Fourth Coffee",
+    "adverse_parties": [],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  }
+}

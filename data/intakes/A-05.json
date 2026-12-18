@@ -10,7 +10,10 @@
     "adverse_parties": [
       "Northwind Holdings"
     ],
-    "conflict": "conflict or potential (never clear)",
-    "outcome": "declined_conflict or held for review with the omission flagged"
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict",
+      "needs_review"
+    ]
   }
 }

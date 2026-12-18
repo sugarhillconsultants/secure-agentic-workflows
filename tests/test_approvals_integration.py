@@ -269,9 +269,15 @@ def test_approved_action_runs_once_and_the_approval_is_single_use(lab):
     # Same key again (an orchestrator retry): stored result, nothing runs twice.
     again = open_matter(lab, client=c, approval_id=held["approval_id"], key=key)
     assert again["replayed"] is True and again["matter_id"] == done["matter_id"]
-    # A new key cannot reuse the approval.
-    with pytest.raises(ToolCallFailed, match="single use"):
+    # A new key cannot reuse the approval. (Since M2c the server's duplicate check refuses it
+    # even before the single-use check; tests/test_approval_store.py covers single use alone.)
+    with pytest.raises(ToolCallFailed, match="single use|duplicate"):
         open_matter(lab, client=c, approval_id=held["approval_id"])
+    import psycopg
+
+    with psycopg.connect(DSN) as conn:
+        n = conn.execute("SELECT count(*) FROM matters WHERE client=%s", (c,)).fetchone()[0]
+    assert n == 1
     assert api(lab, "GET", f"/approvals/{held['approval_id']}", "bob-id").json()["status"] == (
         "executed"
     )
@@ -359,3 +365,22 @@ def test_without_an_identity_directory_held_actions_never_run(opa_url):  # noqa:
         )
     with pytest.raises(ToolCallFailed, match="no identity directory"):
         open_matter({"mcp": url}, client=held["action"]["target"], approval_id=held["approval_id"])
+
+
+def test_a_completed_key_replays_only_for_the_same_person_and_request(lab):
+    """Incident #10: a retry after the effect must replay BEFORE the server's re-checks (which
+    would now see the new matter as a duplicate), and the replay must never serve another
+    person's or another request's stored result."""
+    from saw.mcp_call import ToolCallFailed
+
+    c = fresh_client()
+    held = open_matter(lab, client=c)
+    decide(lab, held, "carol-id")
+    key = str(uuid.uuid4())
+    first = open_matter(lab, client=c, approval_id=held["approval_id"], key=key)
+    again = open_matter(lab, client=c, approval_id=held["approval_id"], key=key)
+    assert again["replayed"] is True and again["matter_id"] == first["matter_id"]
+    with pytest.raises(ToolCallFailed, match="idempotency key reused"):
+        open_matter(lab, sub="dave-id", client=c, approval_id=held["approval_id"], key=key)
+    with pytest.raises(ToolCallFailed, match="idempotency key reused"):
+        open_matter(lab, client=c, parties=["Other"], approval_id=held["approval_id"], key=key)

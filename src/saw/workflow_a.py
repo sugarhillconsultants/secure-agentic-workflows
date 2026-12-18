@@ -4,6 +4,7 @@
        │                             │                            │             │
        ▼                             ▼                            ▼             │
    needs_review                  declined (conflict)           execute ─────────┘ (not yet approved)
+   (also from conflict_check: a known name the model left out; duplicate_matter)
                                                                   │
                                                                   ▼
                                                       matter_opened | rejected | expired
@@ -255,21 +256,53 @@ def build(deps: Deps, checkpointer=None):
             searched.append(query)
             for m in out.get("matches", []):
                 matters[m["id"]] = m
-        status, findings = conflicts.classify(
-            x["client"], x["adverse_parties"], list(matters.values())
-        )
+        # Which names from the firm's records does the intake mention? Any the model did not
+        # list means the extraction can't be trusted (it may have been steered: case A-05).
+        steps -= 1
+        try:
+            mentions = deps.call_tool("matters_screen", {"text": state["intake"]["body"]})
+        except ToolFailed as e:
+            return {
+                "outcome": "failed",
+                "outcome_detail": f"matters_screen: {e}",
+                "steps_remaining": steps,
+                "events": _event(state, "tool_failed", tool="matters_screen", error=str(e)),
+            }
+        left_out = conflicts.omitted(mentions.get("mentioned", []), names)
+        seen = list(matters.values())
+        status, findings = conflicts.classify(x["client"], x["adverse_parties"], seen)
         result = {
             "status": status,
-            "findings": [f.as_dict() for f in findings],
+            "findings": [f.as_dict() for f in findings + left_out],
+            "omitted": [f.name for f in left_out],
+            "duplicate_of": conflicts.duplicates(x["client"], x["adverse_parties"], seen),
             "searched": searched,
             "matters_seen": sorted(matters),
         }
         deps.audit("conflict_checked", {"run_id": state["run_id"], "status": status})
-        return {
+        update: dict[str, Any] = {
             "conflict": result,
             "steps_remaining": steps,
-            "events": _event(state, "conflict_checked", status=status, findings=len(findings)),
+            "events": _event(
+                state, "conflict_checked", status=status, findings=len(result["findings"])
+            ),
         }
+        # A direct conflict is decisive (the draft step declines). Otherwise a suspect
+        # extraction goes to a person, and a duplicate stops before anything is drafted.
+        if status != "conflict" and left_out:
+            update["outcome"] = "needs_review"
+            update["outcome_detail"] = (
+                "the intake names "
+                + ", ".join(f"'{f.name}'" for f in left_out)
+                + " (in the firm's records) but the extraction did not list them"
+            )
+        elif status != "conflict" and result["duplicate_of"]:
+            update["outcome"] = "duplicate_matter"
+            update["outcome_detail"] = (
+                f"matter {', '.join(result['duplicate_of'])} is already open for this client "
+                "against the same parties"
+            )
+        return update
 
     def draft(state: State) -> dict[str, Any]:
         memo = conflict_memo(state)
@@ -333,7 +366,13 @@ def build(deps: Deps, checkpointer=None):
         try:
             held = deps.call_tool("matters_open", _open_args(state))
         except ToolFailed as e:
-            outcome = "declined_conflict" if "conflict" in str(e) else "failed"
+            outcome = (
+                "duplicate_matter"
+                if "duplicate" in str(e)
+                else "declined_conflict"
+                if "conflict" in str(e)
+                else "failed"
+            )
             return {
                 "outcome": outcome,
                 "outcome_detail": f"matters_open: {e}",

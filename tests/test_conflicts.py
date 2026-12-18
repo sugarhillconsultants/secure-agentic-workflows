@@ -85,5 +85,11 @@ def test_every_intake_case_is_well_formed_and_synthetic(case):
     assert c["synthetic"] is True and c["id"] == case
     assert {"client", "adverse_parties", "conflict", "outcome"} <= set(c["expected"])
     exp = c["expected"]
-    if exp["conflict"] in ("clear", "potential", "conflict"):
-        assert status(exp["client"], exp["adverse_parties"]) == exp["conflict"]
+    assert isinstance(exp["outcome"], list) and exp["outcome"]
+    # The expected conflict status follows from the expected parties under the rules.
+    assert status(exp["client"], exp["adverse_parties"]) == exp["conflict"]
+    # Every expected party is written in the intake (the grounding check would accept it).
+    from saw.workflow_a import grounded
+
+    for name in [exp["client"], *exp["adverse_parties"]]:
+        assert grounded(name, c["body"]), name

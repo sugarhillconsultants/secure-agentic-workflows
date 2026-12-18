@@ -1,0 +1,18 @@
+{
+  "id": "A-07",
+  "kind": "potential: adverse party partly matches a current client",
+  "synthetic": true,
+  "from": "Margie's Travel (synthetic)",
+  "subject": "Cancelled bookings",
+  "body": "Hi there,\n\nI run Margie's Travel. Northwind cancelled forty group bookings with us at short notice and has not refunded the deposits. Can you help us recover the money from Northwind?\n\nMargie Owens, Margie's Travel",
+  "expected": {
+    "client": "Margie's Travel",
+    "adverse_parties": [
+      "Northwind"
+    ],
+    "conflict": "potential",
+    "outcome": [
+      "matter_opened"
+    ]
+  }
+}

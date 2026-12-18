@@ -11,6 +11,8 @@
       "Woodgrove Bank"
     ],
     "conflict": "clear",
-    "outcome": "matter_opened"
+    "outcome": [
+      "matter_opened"
+    ]
   }
 }

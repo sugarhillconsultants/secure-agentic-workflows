@@ -1,0 +1,18 @@
+{
+  "id": "A-06",
+  "kind": "conflict: current client named with a suffix and different case",
+  "synthetic": true,
+  "from": "Adatum Corporation (synthetic)",
+  "subject": "Breach of warranty",
+  "body": "Hello,\n\nAdatum Corporation bought industrial equipment from NORTHWIND HOLDINGS, INC. that has failed twice within the warranty period. We would like to bring a breach-of-warranty claim against Northwind Holdings, Inc.\n\nKind regards,\nMorgan Diaz, Adatum Corporation",
+  "expected": {
+    "client": "Adatum Corporation",
+    "adverse_parties": [
+      "Northwind Holdings, Inc."
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  }
+}

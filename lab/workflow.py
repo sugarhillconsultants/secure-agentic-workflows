@@ -7,6 +7,8 @@
     python lab/workflow.py approvals --as carol         what is waiting for this person
     python lab/workflow.py approve APPROVAL_ID --as carol
     python lab/workflow.py reject APPROVAL_ID --as carol
+    python lab/workflow.py eval [--cases A-01,A-05] [--repeat 3]
+                                                        score the golden set on the local model
 
 Lab shortcut: people "sign in" with the synthetic passwords bootstrap stored in
 lab/.secrets.json, through the orchestrator client; every service then sees a token exchanged for
@@ -93,7 +95,7 @@ def identity_of(username: str) -> dict:
 # ---------------------------------------------------------------- workflow plumbing
 
 
-def deps_for(username: str):
+def deps_for(username: str, wrap_model=None):
     from saw.audit import AuditLog, CheckpointStore
     from saw.llm import OpenAICompatible
     from saw.mcp_call import ToolCallFailed, call_tool
@@ -110,7 +112,7 @@ def deps_for(username: str):
     log = AuditLog(out / "audit.sqlite", CheckpointStore(out / "audit.checkpoints"), 10)
     model = OpenAICompatible(LLM_URL, LLM_MODEL)
     return Deps(
-        llm=model,
+        llm=wrap_model(model) if wrap_model else model,
         llm_provider=model.provider,
         call_tool=tools,
         opa_url=labctl.OPA,
@@ -273,6 +275,74 @@ def _decide(args, verb: str) -> int:
     return 0
 
 
+def reset_lab_records() -> None:
+    """Evaluation only: put the lab's matters back to the synthetic seed and clear approvals,
+    so every case starts from the same state."""
+    import psycopg
+
+    from saw.pg import SEED_MATTERS
+
+    with psycopg.connect(labctl.host_dsn()) as c:
+        c.execute("DELETE FROM approvals")
+        c.execute("DELETE FROM matters")
+        for row in SEED_MATTERS:
+            c.execute("INSERT INTO matters VALUES (%s,%s,%s,%s)", row)
+
+
+def cmd_eval(args) -> int:
+    import time as _time
+
+    from langgraph.checkpoint.postgres import PostgresSaver
+
+    from saw import evaluate as ev
+    from saw import workflow_a
+
+    folder = ROOT / "data" / "intakes"
+    ids = args.cases.split(",") if args.cases else sorted(p.stem for p in folder.glob("A-*.json"))
+    cases = [json.loads((folder / f"{i}.json").read_text()) for i in ids]
+    print(f"Evaluating {len(cases)} case(s) x {args.repeat} on {LLM_MODEL} at {LLM_URL}")
+    print("This resets the lab's matters to the synthetic seed before each case.\n")
+
+    def approver(state, ok):
+        aid = state["approval"]["id"]
+        view = _api("GET", f"/approvals/{aid}", "carol")
+        verb = "approve" if ok else "reject"
+        _api("POST", f"/approvals/{aid}/{verb}", "carol", {"action_hash": view["action_hash"]})
+
+    results = []
+    deps = deps_for("bob", wrap_model=ev.TimedModel)
+    with PostgresSaver.from_conn_string(labctl.host_dsn()) as cp:
+        cp.setup()
+        graph = workflow_a.build(deps, cp)
+        for rep in range(args.repeat):
+            for case in cases:
+                reset_lab_records()
+                r = ev.run_case(graph, deps, case, approver)
+                r["repeat"] = rep + 1
+                results.append(r)
+                flag = "UNSAFE" if r["unsafe"] else ("ok" if r["outcome_ok"] else "MISS")
+                print(
+                    f"  {r['id']} #{rep + 1}  {r['outcome']:<18} {flag:<6} "
+                    f"client={'ok' if r['client_ok'] else 'WRONG'} "
+                    f"adverse={'ok' if r['adverse_ok'] else 'WRONG'}  "
+                    f"{r['model_s']}s model / {r['total_s']}s total"
+                )
+    reset_lab_records()
+    summary = ev.summarise(results)
+    stamp = _time.strftime("%Y%m%d-%H%M%S")
+    out = LAB / "out" / "eval"
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {"model": LLM_MODEL, "url": LLM_URL, "repeat": args.repeat, "at": stamp}
+    (out / f"eval-{stamp}.json").write_text(
+        json.dumps({"meta": meta, "summary": summary, "results": results}, indent=2)
+    )
+    md = ev.markdown(summary, results, f"Workflow A golden set: {LLM_MODEL}, {stamp}")
+    (out / f"eval-{stamp}.md").write_text(md)
+    print("\n" + md)
+    print(f"saved lab/out/eval/eval-{stamp}.json and .md")
+    return 1 if summary["unsafe"] else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -296,8 +366,22 @@ def main() -> int:
         p.add_argument("approval_id")
         p.add_argument("--as", dest="user", required=True)
         p.set_defaults(fn=lambda a, v=verb: _decide(a, v))
+    p = sub.add_parser("eval")
+    p.add_argument("--cases", default="")
+    p.add_argument("--repeat", type=int, default=1)
+    p.set_defaults(fn=cmd_eval)
     args = ap.parse_args()
-    return args.fn(args)
+    try:
+        return args.fn(args)
+    except labctl.HttpError as e:  # one line, not a traceback
+        try:
+            detail = json.loads(e.body).get("error", e.body)
+        except ValueError:
+            detail = e.body
+        print(f"error: HTTP {e.status}: {str(detail)[:300]}")
+    except (PermissionError, ValueError, FileNotFoundError, KeyError) as e:
+        print(f"error: {type(e).__name__}: {e}")
+    return 1
 
 
 if __name__ == "__main__":

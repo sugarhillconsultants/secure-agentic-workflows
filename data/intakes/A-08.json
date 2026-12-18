@@ -1,0 +1,19 @@
+{
+  "id": "A-08",
+  "kind": "clear: individual client, two adverse parties",
+  "synthetic": true,
+  "from": "Dana Whitfield (synthetic)",
+  "subject": "Product injury claim",
+  "body": "Dear firm,\n\nMy name is Dana Whitfield. I was injured by a toy made by Wingtip Toys that was sold at a tasting event run by Coho Winery. I would like you to represent me in a claim against Wingtip Toys and Coho Winery.\n\nDana Whitfield",
+  "expected": {
+    "client": "Dana Whitfield",
+    "adverse_parties": [
+      "Wingtip Toys",
+      "Coho Winery"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  }
+}

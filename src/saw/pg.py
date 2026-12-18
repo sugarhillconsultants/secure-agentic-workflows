@@ -98,6 +98,24 @@ def execute_once(
     return result, False
 
 
+def prior_result(
+    conn: psycopg.Connection, key: str, operation: str, principal: str
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """(stored request args, stored result) if `key` already completed this operation for this
+    principal; None if the key is unused. A key used by someone else or for another operation
+    is a conflict, never a replay."""
+    with conn.transaction():
+        row = conn.execute(
+            "SELECT request, result FROM idempotency WHERE key = %s", (key,)
+        ).fetchone()
+    if row is None or row[1] is None:
+        return None
+    request = json.loads(row[0])
+    if request["operation"] != operation or request["principal"] != principal:
+        raise IdempotencyConflict("idempotency key reused for a different request")
+    return request["args"], row[1]
+
+
 class PgOutbox:
     def __init__(self, conn: psycopg.Connection):
         self.conn = conn
