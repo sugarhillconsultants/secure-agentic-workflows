@@ -15,6 +15,10 @@ dependencies = [
     "mcp>=2.3,<3",
     "psycopg[binary]>=3.2",
     "uvicorn>=0.30",
+    # Orchestrator (M2b): durable workflows with Postgres checkpoints. Runs on the host, not in
+    # the server image, so these are not in lab/servers.lock.txt.
+    "langgraph>=1.3,<2",
+    "langgraph-checkpoint-postgres>=3.3,<4",
 ]
 
 [project.optional-dependencies]

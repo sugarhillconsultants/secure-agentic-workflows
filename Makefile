@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -73,6 +73,31 @@ lab-smoke:
 
 lab-crash:
 	python lab/labctl.py crash
+
+# ---------------------------------------------------------------- Workflow A in the lab (M2b)
+# make lab-intake CASE=A-01 AS=bob · make lab-approve ID=... AS=carol · make lab-resume RUN=... AS=bob
+WF := python lab/workflow.py
+
+lab-llm-check:
+	$(WF) llm-check
+
+lab-intake:
+	$(WF) intake $(CASE) --as $(AS)
+
+lab-resume:
+	$(WF) resume $(RUN) --as $(AS)
+
+lab-show:
+	$(WF) show $(RUN)
+
+lab-approvals:
+	$(WF) approvals --as $(AS)
+
+lab-approve:
+	$(WF) approve $(ID) --as $(AS)
+
+lab-reject:
+	$(WF) reject $(ID) --as $(AS)
 
 # Re-lock the MCP server image's dependencies (hashes for every platform).
 lab-lock:

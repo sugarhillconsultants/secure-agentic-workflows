@@ -19,3 +19,4 @@
 | [0015](0015-classification-propagation-and-egress.md) | Data classification propagation and egress control |
 | [0016](0016-containment-safety.md) | Containment safety |
 | [0017](0017-evaluation-methodology.md) | Evaluation methodology |
+| [0018](0018-model-extracts-code-decides.md) | The model extracts, code decides, the resource server re-checks |

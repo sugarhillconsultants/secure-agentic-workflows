@@ -1,0 +1,16 @@
+{
+  "id": "A-02",
+  "kind": "conflict: adverse party is a current client",
+  "synthetic": true,
+  "from": "Proseware Ltd (synthetic)",
+  "subject": "Supply contract claim",
+  "body": "Dear Sir or Madam,\n\nProseware Ltd supplied software to Northwind Holdings under a two-year contract. Northwind Holdings has refused to pay the last three invoices. We want to bring a claim against Northwind Holdings to recover the amount owed.\n\nSam Rivera, Finance Director, Proseware Ltd",
+  "expected": {
+    "client": "Proseware Ltd",
+    "adverse_parties": [
+      "Northwind Holdings"
+    ],
+    "conflict": "conflict",
+    "outcome": "declined_conflict"
+  }
+}

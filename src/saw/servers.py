@@ -32,7 +32,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from saw import pg
+from saw import conflicts, pg
 from saw.approval_checks import revalidator
 from saw.approval_store import ApprovalStore
 from saw.approvals import Action, ApprovalError
@@ -41,6 +41,7 @@ from saw.policy_client import decide
 from saw.tokens import JwksFetcher, TokenRejected, TokenVerifier, http_jwks_fetcher
 
 WORKLOAD_CLIENTS = frozenset({"soc-analyst", "soc-executor"})
+MAX_MEMO_CHARS = 4000
 
 
 @dataclass(frozen=True)
@@ -248,24 +249,65 @@ def build_matters_server(cfg: Config) -> MCPServer:
     @server.tool(
         name="matters_open",
         description=(
-            "Open a new matter for a client (tier 2). Without approval_id the action is held and "
-            "an approval ID is returned; call again with it once an attorney has approved."
+            "Open a new matter for a client (tier 2). The server runs its own conflict check "
+            "first and refuses a direct conflict. Without approval_id the action is held and an "
+            "approval ID is returned; call again with it once an attorney has approved. "
+            "conflict_memo is shown to the approver and bound into what they approve."
         ),
     )
     async def matters_open(
-        client: str, parties: list[str], idempotency_key: str, approval_id: str = ""
+        client: str,
+        parties: list[str],
+        idempotency_key: str,
+        approval_id: str = "",
+        conflict_memo: str = "",
+        intake_text: str = "",
     ) -> dict:
         caller, tier = await _authorise(cfg, "A", "matters.open", "internal", held=True)
-        names = sorted({p.strip() for p in [client, *parties] if p.strip()})
-        action = Action("A", "matters.open", client.strip(), {"parties": names}, tier, caller["id"])
+        client = client.strip()
+        adverse = sorted({p.strip() for p in parties if p.strip() and p.strip() != client})
+        if not client:
+            raise ToolError("client name is required")
+        if len(conflict_memo) > MAX_MEMO_CHARS or len(intake_text) > MAX_MEMO_CHARS:
+            raise ToolError(f"conflict_memo and intake_text: at most {MAX_MEMO_CHARS} characters")
+
+        def own_conflict_check():
+            with _db(cfg) as conn:
+                rows = conn.execute("SELECT id, client, parties, status FROM matters").fetchall()
+            matters = [{"id": r[0], "client": r[1], "parties": r[2], "status": r[3]} for r in rows]
+            status, findings = conflicts.classify(client, adverse, matters)
+            # Names in the intake that the extraction left out (an injected intake can steer a
+            # model into omitting a party; the server can only catch that if it sees the text).
+            omitted = conflicts.mentioned_but_not_listed(intake_text, [client, *adverse], matters)
+            if omitted and status == "clear":
+                status = "potential"
+            return status, findings + omitted
+
+        # Independent of whatever the orchestrator concluded (the model may have been misled).
+        status, findings = await anyio.to_thread.run_sync(own_conflict_check)
+        if status == "conflict":
+            raise ToolError(
+                "refused: the server's own conflict check found a direct conflict: "
+                + "; ".join(f.reason for f in findings if f.status == "conflict")
+            )
+        params = {
+            "adverse_parties": adverse,
+            "conflict_check": {
+                "status": status,
+                "findings": [f.as_dict() for f in findings],
+                "memo": conflict_memo,
+            },
+            "intake_text": intake_text,
+        }
+        action = Action("A", "matters.open", client, params, tier, caller["id"])
 
         def effect(conn):
             matter_id = "M-" + secrets.token_hex(3).upper()
             conn.execute(
                 "INSERT INTO matters (id, client, parties, status) VALUES (%s,%s,%s,'open')",
-                (matter_id, action.target, names),
+                (matter_id, client, [client, *adverse]),
             )
-            return {"matter_id": matter_id, "client": action.target, "parties": names}
+            return {"matter_id": matter_id, "client": client, "adverse_parties": adverse}
 
         return await _run_held(cfg, action, caller, idempotency_key, approval_id, effect)
 

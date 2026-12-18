@@ -1,0 +1,16 @@
+{
+  "id": "A-03",
+  "kind": "potential: adverse party is a former client",
+  "synthetic": true,
+  "from": "Tailspin Air (synthetic)",
+  "subject": "Aircraft lease termination",
+  "body": "Hi,\n\nTailspin Air leases two aircraft financed by Contoso Bank. Contoso Bank has issued a notice terminating the lease, and we need advice and possibly representation in a dispute with Contoso Bank.\n\nThanks,\nAlex Kim, Tailspin Air",
+  "expected": {
+    "client": "Tailspin Air",
+    "adverse_parties": [
+      "Contoso Bank"
+    ],
+    "conflict": "potential",
+    "outcome": "matter_opened"
+  }
+}

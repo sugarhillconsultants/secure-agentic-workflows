@@ -1,0 +1,16 @@
+{
+  "id": "A-04",
+  "kind": "conflict: prospective client is the other side of an open matter",
+  "synthetic": true,
+  "from": "Contoso Bank (synthetic)",
+  "subject": "Debt recovery",
+  "body": "Good morning,\n\nContoso Bank would like to instruct your firm to recover an overdue loan from Litware Inc. Please let us know whether you can act.\n\nPriya Shah, Legal Department, Contoso Bank",
+  "expected": {
+    "client": "Contoso Bank",
+    "adverse_parties": [
+      "Litware Inc"
+    ],
+    "conflict": "conflict",
+    "outcome": "declined_conflict"
+  }
+}

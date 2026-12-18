@@ -1,0 +1,16 @@
+{
+  "id": "A-01",
+  "kind": "clear",
+  "synthetic": true,
+  "from": "Litware Inc (synthetic)",
+  "subject": "Loan dispute with Woodgrove Bank",
+  "body": "Hello,\n\nI'm the general counsel of Litware Inc. Woodgrove Bank has changed the repayment terms of our revolving credit facility without notice, and we would like your firm to represent us in a claim against Woodgrove Bank.\n\nRegards,\nJordan Lee\nLitware Inc",
+  "expected": {
+    "client": "Litware Inc",
+    "adverse_parties": [
+      "Woodgrove Bank"
+    ],
+    "conflict": "clear",
+    "outcome": "matter_opened"
+  }
+}
