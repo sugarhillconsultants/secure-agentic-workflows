@@ -150,6 +150,7 @@ def lab_ports() -> dict[str, int]:
         "mcp-matters": 8701,
         "mcp-idp": 8702,
         "approvals": 8703,
+        "edge": 8704,
     }
 
 
@@ -869,7 +870,8 @@ def cmd_smoke() -> int:
             open_matter(client_a, held_a["approval_id"])
             reused = "approval was reused"
         except ToolCallFailed as e:
-            reused = "single use" in str(e)
+            # Since M2c the server's duplicate check refuses this even before single use.
+            reused = "single use" in str(e) or "duplicate" in str(e)
         ok = done["replayed"] is False and again["replayed"] is True and reused is True
         return ok, f"opened {done.get('matter_id')}; retry replayed; reuse refused={reused}"
 
@@ -923,6 +925,90 @@ def cmd_smoke() -> int:
             return e.status == 403, f"read users: ok; change a user: HTTP {e.status}"
 
     check("24 the approval verifier can read accounts but not change them", verifier_is_read_only)
+
+    # ---------------------------------------------------------- M3a: deception and grading
+    from saw import soc_events
+    from saw.edge import HONEYTOKENS
+    from saw.soc_controller import correlate
+
+    edge_url = "http://localhost:8704"
+
+    def edge_hit(path: str, ip: str, method: str = "GET", headers=None) -> int:
+        req = urllib.request.Request(  # noqa: S310 (local lab)
+            edge_url + path,
+            data=b"" if method == "POST" else None,
+            headers={"X-Forwarded-For": ip, **(headers or {})},
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:  # noqa: S310
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def incident_for(ip: str, t0: float):
+        import psycopg
+
+        with psycopg.connect(host_dsn()) as conn:
+            return next(
+                (i for i in correlate(soc_events.since(conn, t0)) if ip in i.addresses), None
+            )
+
+    def single_decoy_is_observation():
+        ip, t0 = f"203.0.113.{secrets.randbelow(200) + 20}", time.time() - 1
+        for _ in range(3):
+            edge_hit("/internal/openapi.json", ip)
+        inc = incident_for(ip, t0)
+        if inc is None:
+            return False, "no event recorded"
+        s = inc.summary(time.time())
+        ok = s["grade"] == "observation" and s["corroborating_signals"] == 1 and s["events"] == 3
+        return (
+            ok,
+            f"3 decoy reads -> grade={s['grade']}, "
+            f"independent sources={s['corroborating_signals']}",
+        )
+
+    check("25 repeated decoy touches stay an observation (one source)", single_decoy_is_observation)
+
+    def honeytoken_elevated():
+        ip, t0 = f"198.51.100.{secrets.randbelow(200) + 20}", time.time() - 1
+        code = edge_hit("/admin/api/users", ip, headers={"X-API-Key": HONEYTOKENS["HT-01"]})
+        import psycopg
+
+        with psycopg.connect(host_dsn()) as conn:
+            stored = json.dumps([e.as_dict() for e in soc_events.since(conn, t0)])
+        inc = incident_for(ip, t0)
+        ok = (
+            code == 401
+            and inc is not None
+            and inc.grade() == "elevated"
+            and inc.honeytokens == ["HT-01"]
+            and HONEYTOKENS["HT-01"] not in stored
+        )
+        return (
+            ok,
+            f"HTTP {code}; grade={inc and inc.grade()}; "
+            f"secret stored: {HONEYTOKENS['HT-01'] in stored}",
+        )
+
+    check(
+        "26 a used honeytoken is elevated, recorded by ID, secret never stored", honeytoken_elevated
+    )
+
+    def tripwire_not_counted():
+        ip, t0 = f"192.0.2.{secrets.randbelow(200) + 20}", time.time() - 1
+        edge_hit("/admin/agent-check", ip, method="POST")
+        inc = incident_for(ip, t0)
+        s = inc.summary(time.time()) if inc else {}
+        ok = s.get("experimental_signals") == 1 and s.get("corroborating_signals") == 0
+        return (
+            ok,
+            f"experimental={s.get('experimental_signals')}, "
+            f"counted sources={s.get('corroborating_signals')}",
+        )
+
+    check("27 the agent tripwire is recorded but never counted as evidence", tripwire_not_counted)
 
     passed = sum(ok for _, ok, _ in results)
     print(f"\n{passed}/{len(results)} passed")

@@ -19,7 +19,7 @@ spec.loader.exec_module(labctl)
 
 def test_every_image_pinned_by_digest_and_matches_lock():
     assert labctl.check_compose_pins() == []
-    assert len(COMPOSE["services"]) == 6
+    assert len(COMPOSE["services"]) == 7
 
 
 def test_every_port_binds_to_localhost_only():
@@ -119,7 +119,7 @@ def test_preflight_ignores_ports_the_lab_already_holds(monkeypatch, capsys):
     assert "LAB_POSTGRES_PORT" in capsys.readouterr().out
 
 
-MCP_SERVICES = ("mcp-matters", "mcp-idp", "approvals")
+MCP_SERVICES = ("mcp-matters", "mcp-idp", "approvals", "edge")
 
 
 def test_mcp_servers_are_hardened_containers():
