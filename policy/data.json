@@ -60,6 +60,12 @@
     "service.interrupt": {"tier": 3, "containment": true},
     "policy.change": {"tier": 3, "containment": true}
   },
+  "approvers": {
+    "A": ["attorney"],
+    "B": ["clinician"],
+    "C": ["records_officer"],
+    "D": []
+  },
   "limits": {
     "evidence_max_age_s": 900,
     "max_expiry_s": 3600,

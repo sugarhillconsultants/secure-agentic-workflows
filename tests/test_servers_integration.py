@@ -98,7 +98,8 @@ def db():
     with pg.connect(DSN) as conn:
         with conn.transaction():
             conn.execute(
-                "DROP TABLE IF EXISTS workflow_state, outbox, idempotency, matters, honeytokens"
+                "DROP TABLE IF EXISTS workflow_state, outbox, idempotency, matters, honeytokens, "
+                "approvals"
             )
         pg.ensure_schema(conn)
     return DSN
@@ -222,14 +223,22 @@ def test_policy_outage_fails_closed(db):
 # ---------------------------------------------------------------- gate 3: tiers
 
 
-def test_tier2_actions_are_refused_until_the_approval_service_exists(servers):
+def test_tier2_matter_opening_is_held_for_approval(servers):
+    from saw.mcp_call import call_tool
+
+    attorney = mint("mcp-matters", "orchestrator", ["attorney"], sub="att-1")
+    held = call_tool(
+        servers["matters"],
+        attorney,
+        "matters_open",
+        {"client": "X", "parties": ["Y"], "idempotency_key": "k"},
+    )
+    assert held["status"] == "approval_required" and held["tier"] == 2
+
+
+def test_tier2_containment_still_refused_until_workflow_d_approvals(servers):
     from saw.mcp_call import ToolCallFailed, call_tool
 
-    attorney = mint("mcp-matters", "orchestrator", ["attorney"])
-    with pytest.raises(ToolCallFailed, match="approval required \\(tier 2\\)"):
-        call_tool(
-            servers["matters"], attorney, "matters_open", {"client": "X", "idempotency_key": "k"}
-        )
     with pytest.raises(ToolCallFailed, match="approval required \\(tier 2\\)"):
         call_tool(
             servers["idp"],

@@ -19,6 +19,7 @@ from typing import Any
 
 import psycopg
 
+from saw import approval_store
 from saw.canonical import canonical_json
 
 SCHEMA = """
@@ -60,6 +61,7 @@ def ensure_schema(conn: psycopg.Connection) -> None:
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(424242)")  # serialise concurrent start-ups
         conn.execute(SCHEMA)
+        conn.execute(approval_store.SCHEMA)
         if conn.execute("SELECT count(*) FROM matters").fetchone()[0] == 0:
             for row in SEED_MATTERS:
                 conn.execute("INSERT INTO matters VALUES (%s,%s,%s,%s)", row)

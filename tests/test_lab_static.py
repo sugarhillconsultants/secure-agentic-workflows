@@ -19,7 +19,7 @@ spec.loader.exec_module(labctl)
 
 def test_every_image_pinned_by_digest_and_matches_lock():
     assert labctl.check_compose_pins() == []
-    assert len(COMPOSE["services"]) == 5
+    assert len(COMPOSE["services"]) == 6
 
 
 def test_every_port_binds_to_localhost_only():
@@ -31,7 +31,7 @@ def test_every_port_binds_to_localhost_only():
 def test_no_secrets_committed_in_compose_or_realm():
     for name, svc in COMPOSE["services"].items():
         for k, v in (svc.get("environment") or {}).items():
-            if "PASSWORD" in k:
+            if "PASSWORD" in k or "SECRET" in k:
                 assert str(v).startswith("${"), f"{name}.{k} must come from lab/.env"
     text = (LAB / "keycloak" / "realm-saw.json").read_text()
     assert '"secret"' not in text and '"credentials"' not in text
@@ -52,7 +52,7 @@ def test_orchestrator_is_confidential_and_has_no_service_account():
 
 
 def test_resource_servers_cannot_obtain_tokens():
-    for cid in ("mcp-matters", "mcp-idp"):
+    for cid in ("mcp-matters", "mcp-idp", "approvals"):
         c = CLIENTS[cid]
         assert not any(
             c[f]
@@ -109,6 +109,7 @@ def test_preflight_detects_a_busy_port_and_accepts_a_free_one():
 
 
 def test_preflight_ignores_ports_the_lab_already_holds(monkeypatch, capsys):
+    monkeypatch.setattr(labctl, "PORT_GRACE_S", 0.0)
     monkeypatch.setattr(labctl, "lab_ports", lambda: {"postgres": 1, "keycloak": 2, "opa": 3})
     monkeypatch.setattr(labctl, "_lab_published_ports", lambda: {1, 2, 3})
     assert labctl.cmd_preflight() == 0
@@ -118,7 +119,7 @@ def test_preflight_ignores_ports_the_lab_already_holds(monkeypatch, capsys):
     assert "LAB_POSTGRES_PORT" in capsys.readouterr().out
 
 
-MCP_SERVICES = ("mcp-matters", "mcp-idp")
+MCP_SERVICES = ("mcp-matters", "mcp-idp", "approvals")
 
 
 def test_mcp_servers_are_hardened_containers():
@@ -158,3 +159,57 @@ def test_keycloak_state_persists_in_a_named_volume():
     vols = COMPOSE["services"]["keycloak"]["volumes"]
     assert "kcdata:/opt/keycloak/data" in vols
     assert "kcdata" in COMPOSE["volumes"]
+
+
+def test_approval_verifier_is_a_service_account_with_read_only_rights():
+    c = CLIENTS["approval-verifier"]
+    assert c["serviceAccountsEnabled"] is True and c["publicClient"] is False
+    assert not any(
+        c[f] for f in ("standardFlowEnabled", "implicitFlowEnabled", "directAccessGrantsEnabled")
+    )
+    assert labctl.VERIFIER_ROLES == ["view-users"]
+    assert labctl.VERIFIER_CLIENT not in labctl.AUDIENCE_SCOPES.get("mcp-idp", [])
+
+
+def test_only_the_orchestrator_may_ask_for_an_approvals_token():
+    assert labctl.AUDIENCE_SCOPES["approvals"] == ["orchestrator"]
+
+
+def test_servers_check_approvers_with_the_verifier_secret_from_env():
+    for name in ("mcp-matters", "mcp-idp"):
+        env = COMPOSE["services"][name]["environment"]
+        assert env["SAW_DIRECTORY_SECRET"] == "${APPROVAL_VERIFIER_SECRET:?run make lab-env}"
+    assert COMPOSE["services"]["approvals"]["entrypoint"] == ["python", "-m", "saw.approval_api"]
+
+
+def test_env_adds_missing_keys_without_touching_existing_ones(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("POSTGRES_PASSWORD=keep-me\nKEYCLOAK_ADMIN_PASSWORD=keep-too\n")
+    monkeypatch.setattr(labctl, "ENV_FILE", env)
+    monkeypatch.setattr(labctl, "ROOT", tmp_path)
+    assert labctl.cmd_env() == 0
+    got = labctl.load_env()
+    assert got["POSTGRES_PASSWORD"] == "keep-me" and got["KEYCLOAK_ADMIN_PASSWORD"] == "keep-too"
+    assert len(got["APPROVAL_VERIFIER_SECRET"]) >= 24
+    first = got["APPROVAL_VERIFIER_SECRET"]
+    assert labctl.cmd_env() == 0 and labctl.load_env()["APPROVAL_VERIFIER_SECRET"] == first
+    assert oct(env.stat().st_mode & 0o777) == "0o600"
+
+
+def test_busy_port_is_retried_before_failing():
+    """Incident #6: right after lab-down a port can stay busy for a moment."""
+    t = [0.0]
+    frees_at = {8080: 3.0}
+    ports = {"keycloak": 8080, "opa": 8181}
+
+    def is_free(port):
+        return t[0] >= frees_at.get(port, 0.0)
+
+    def sleep(s):
+        t[0] += s
+
+    assert labctl.busy_ports(ports, set(), is_free, 10.0, sleep, lambda: t[0]) == []
+    assert 3.0 <= t[0] < 4.0
+    t[0], frees_at[8080] = 0.0, 99.0
+    busy = labctl.busy_ports(ports, set(), is_free, 10.0, sleep, lambda: t[0])
+    assert busy == [("keycloak", 8080)] and 10.0 <= t[0] < 11.0

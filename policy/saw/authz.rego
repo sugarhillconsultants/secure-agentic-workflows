@@ -33,11 +33,20 @@ rank(c) := data.classes[c]
 # values of different types compare by type order ("0.99" >= 0.9 is true). Every check is a
 # positive helper that demands the right type; `not` is applied only to helpers.
 
-deny contains "unknown workflow" if not data.workflows[input.workflow]
+# Incident #7: `not data.workflows[input.workflow]` does NOT fire when input.workflow is absent
+# (the reference is undefined, so the whole rule body is undefined), which let a request with no
+# workflow be allowed. Lookups go through positive helpers too, and only helpers are negated.
+deny contains "unknown workflow" if not known_workflow
 
-deny contains "unknown tool" if not data.tools[input.tool]
+deny contains "unknown tool" if not known_tool
 
-deny contains "unknown data class" if not data.classes[input.data_class]
+deny contains "unknown data class" if not known_class
+
+known_workflow if data.workflows[input.workflow]
+
+known_tool if data.tools[input.tool]
+
+known_class if is_number(data.classes[input.data_class])
 
 deny contains "identity type not allowed for this workflow" if {
 	wf := data.workflows[input.workflow]

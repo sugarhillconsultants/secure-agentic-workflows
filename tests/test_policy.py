@@ -27,9 +27,11 @@ IDENTITIES = [{"type": t, "id": "x", "roles": [r]} for r in ROLES for t in ("use
     {"type": "user", "id": "x", "roles": []},
     {"type": "user", "id": "x", "roles": ["nobody"]},
 ]
-WORKFLOWS = ["A", "B", "C", "D", "Z"]
-TOOLS = sorted(BASE_TIER) + ["shell.exec"]
-CLASSES = ["public", "internal", "confidential", "restricted", "secret"]
+# MISSING drops the field from the input entirely (incident #7: an absent field must deny).
+MISSING = object()
+WORKFLOWS = ["A", "B", "C", "D", "Z", MISSING]
+TOOLS = sorted(BASE_TIER) + ["shell.exec", MISSING]
+CLASSES = ["public", "internal", "confidential", "restricted", "secret", MISSING]
 
 # Bundles of the secondary facts, chosen to flip every rule both ways.
 VARIANTS = [
@@ -98,7 +100,8 @@ def all_cases():
     for ident, wf, tool, cls, v in itertools.product(
         IDENTITIES, WORKFLOWS, TOOLS, CLASSES, VARIANTS
     ):
-        yield {"identity": ident, "workflow": wf, "tool": tool, "data_class": cls, **v}
+        case = {"identity": ident, "workflow": wf, "tool": tool, "data_class": cls, **v}
+        yield {k: val for k, val in case.items() if val is not MISSING}
 
 
 def opa_decide(cases):

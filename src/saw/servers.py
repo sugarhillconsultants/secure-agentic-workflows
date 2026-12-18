@@ -6,8 +6,11 @@ Every call passes three independent gates, none of which trusts the caller or th
    audience, wrong identity type, bad signature or expired: HTTP 401 before any tool runs.
 2. Policy (ADR 0005): the server asks OPA itself, with the identity from the verified token, not
    from anything the caller claims. Any failure to get a decision is a denial.
-3. Tier (ADR 0006): only Tier 1 actions run here. Tier 2/3 need the approval service (M2);
-   until it exists they are refused, so nothing high-impact becomes reachable early.
+3. Tier (ADR 0006): Tier 1 runs at once. A Tier 2/3 call without an approval is HELD: the
+   server records the exact action it would perform (built here, from the verified token and
+   the arguments) and returns an approval ID. Called again with that ID once people have
+   approved, it consumes the approval in the same transaction as the effect (M2a). Tools whose
+   approvals aren't wired yet (Workflow D, M3) still refuse Tier 2/3 outright.
 
 Side effects run through saw.pg.execute_once, so a retried call never acts twice.
 
@@ -17,6 +20,7 @@ Run:  python -m saw.servers matters|idp      (configuration from environment var
 from __future__ import annotations
 
 import os
+import secrets
 import sys
 from dataclasses import dataclass
 from typing import Any
@@ -29,6 +33,10 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from saw import pg
+from saw.approval_checks import revalidator
+from saw.approval_store import ApprovalStore
+from saw.approvals import Action, ApprovalError
+from saw.directory import KeycloakDirectory, Lookup
 from saw.policy_client import decide
 from saw.tokens import JwksFetcher, TokenRejected, TokenVerifier, http_jwks_fetcher
 
@@ -43,6 +51,9 @@ class Config:
     opa_url: str
     public_url: str
     jwks: JwksFetcher
+    # Current rights of approvers, read at execution time. None: every held action is refused.
+    directory: Lookup | None = None
+    approvals: ApprovalStore = ApprovalStore()
 
     @classmethod
     def from_env(cls, audience: str) -> Config:
@@ -51,9 +62,22 @@ class Config:
             audience=audience,
             dsn=os.environ["SAW_DSN"],
             opa_url=os.environ["SAW_OPA_URL"],
-            public_url=os.environ["SAW_PUBLIC_URL"],
+            public_url=os.environ.get("SAW_PUBLIC_URL", ""),
             jwks=http_jwks_fetcher(os.environ["SAW_JWKS_URL"]),
+            directory=directory_from_env(),
         )
+
+
+def directory_from_env() -> Lookup | None:
+    secret = os.environ.get("SAW_DIRECTORY_SECRET")
+    if not secret:
+        return None
+    return KeycloakDirectory(
+        os.environ["SAW_DIRECTORY_URL"],
+        os.environ.get("SAW_DIRECTORY_REALM", "saw"),
+        os.environ.get("SAW_DIRECTORY_CLIENT", "approval-verifier"),
+        secret,
+    )
 
 
 class SawTokenVerifier:
@@ -103,7 +127,10 @@ async def _authorise(
     target: dict | None = None,
     incident: dict | None = None,
     budget: dict | None = None,
-) -> dict[str, Any]:
+    held: bool = False,
+) -> tuple[dict[str, Any], int]:
+    """Token identity + policy decision. Returns (caller, tier). `held` tools accept tier 2/3
+    (the caller then goes through the approval flow); the others refuse it."""
     caller = _caller()
     decision = await anyio.to_thread.run_sync(
         decide,
@@ -121,12 +148,59 @@ async def _authorise(
     )
     if not decision.get("allow"):
         raise ToolError("denied by policy: " + "; ".join(decision.get("reasons", [])))
-    if decision["tier"] != 1:
+    if decision["tier"] != 1 and not held:
         raise ToolError(
-            f"approval required (tier {decision['tier']}); the approval service arrives in M2, "
-            "so this server refuses tier 2/3 actions"
+            f"approval required (tier {decision['tier']}); approvals for this tool are not wired "
+            "yet, so this server refuses tier 2/3 actions"
         )
-    return caller
+    return caller, decision["tier"]
+
+
+def _principal(caller: dict[str, Any]) -> str:
+    return f"{caller['client']}:{caller['id']}"
+
+
+async def _run_held(
+    cfg: Config,
+    action: Action,
+    caller: dict[str, Any],
+    idempotency_key: str,
+    approval_id: str,
+    effect,
+) -> dict:
+    """Run a side effect that may need approval (ADR 0006, ADR 0014).
+
+    No approval ID and tier 2/3: hold the action and return its approval ID (nothing runs).
+    With an approval ID: consume it, run the effect and record the idempotency key, all in one
+    transaction. A retry with the same key returns the stored result and consumes nothing.
+    """
+    revalidate = revalidator(cfg.opa_url, cfg.directory)
+
+    def run():
+        with _db(cfg) as conn:
+            if action.tier >= 2 and not approval_id:
+                held = cfg.approvals.request(conn, action)
+                return {**held, "status": "approval_required", "approval_status": held["status"]}
+
+            def guarded(c):
+                if action.tier >= 2:
+                    cfg.approvals.consume(c, approval_id, action, revalidate, idempotency_key)
+                return effect(c)
+
+            try:
+                result, replayed = pg.execute_once(
+                    conn,
+                    idempotency_key,
+                    action.tool,
+                    {"params": action.params, "target": action.target, "approval_id": approval_id},
+                    _principal(caller),
+                    guarded,
+                )
+            except (ApprovalError, pg.IdempotencyConflict) as e:
+                raise ToolError(str(e)) from None
+        return {"status": "executed", **result, "replayed": replayed}
+
+    return await anyio.to_thread.run_sync(run)
 
 
 def _server(cfg: Config, name: str, accepted: tuple[str, ...]) -> MCPServer:
@@ -171,10 +245,29 @@ def build_matters_server(cfg: Config) -> MCPServer:
 
         return await anyio.to_thread.run_sync(run)
 
-    @server.tool(name="matters_open", description="Open a new matter (tier 2: needs approval).")
-    async def matters_open(client: str, idempotency_key: str) -> dict:
-        await _authorise(cfg, "A", "matters.open", "internal")
-        raise ToolError("unreachable: tier 2 is refused above")  # pragma: no cover
+    @server.tool(
+        name="matters_open",
+        description=(
+            "Open a new matter for a client (tier 2). Without approval_id the action is held and "
+            "an approval ID is returned; call again with it once an attorney has approved."
+        ),
+    )
+    async def matters_open(
+        client: str, parties: list[str], idempotency_key: str, approval_id: str = ""
+    ) -> dict:
+        caller, tier = await _authorise(cfg, "A", "matters.open", "internal", held=True)
+        names = sorted({p.strip() for p in [client, *parties] if p.strip()})
+        action = Action("A", "matters.open", client.strip(), {"parties": names}, tier, caller["id"])
+
+        def effect(conn):
+            matter_id = "M-" + secrets.token_hex(3).upper()
+            conn.execute(
+                "INSERT INTO matters (id, client, parties, status) VALUES (%s,%s,%s,'open')",
+                (matter_id, action.target, names),
+            )
+            return {"matter_id": matter_id, "client": action.target, "parties": names}
+
+        return await _run_held(cfg, action, caller, idempotency_key, approval_id, effect)
 
     return server
 
@@ -194,7 +287,7 @@ def build_idp_server(cfg: Config) -> MCPServer:
         evidence_age_s: int,
         actions_remaining: int,
     ) -> dict:
-        caller = await _authorise(
+        caller, _ = await _authorise(
             cfg,
             "D",
             "honeytoken.disable",
@@ -226,7 +319,7 @@ def build_idp_server(cfg: Config) -> MCPServer:
                         idempotency_key,
                         "honeytoken.disable",
                         args,
-                        f"{caller['client']}:{caller['id']}",
+                        _principal(caller),
                         effect,
                     )
                 except pg.IdempotencyConflict as e:

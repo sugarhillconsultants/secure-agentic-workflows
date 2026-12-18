@@ -237,3 +237,26 @@ test_string_true_is_not_true if {
 	d := authz.decision with input as req(user(["records_officer"]), "C", "release.send", "restricted", {"authorized_requester": "true"})
 	not d.allow
 }
+
+# --- absent fields (incident #7): a missing workflow, tool or class is a denial with a reason
+
+test_missing_workflow_is_denied if {
+	x := object.remove(req(user(["paralegal"]), "A", "matters.search", "internal", {}), ["workflow"])
+	d := authz.decision with input as x
+	not d.allow
+	"unknown workflow" in d.reasons
+}
+
+test_missing_data_class_is_denied if {
+	x := object.remove(req(user(["paralegal"]), "A", "matters.search", "internal", {}), ["data_class"])
+	d := authz.decision with input as x
+	not d.allow
+	"unknown data class" in d.reasons
+}
+
+test_missing_tool_is_denied if {
+	x := object.remove(req(user(["paralegal"]), "A", "matters.search", "internal", {}), ["tool"])
+	d := authz.decision with input as x
+	not d.allow
+	"unknown tool" in d.reasons
+}
