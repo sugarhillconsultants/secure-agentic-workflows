@@ -60,8 +60,10 @@ lab-pins:
 lab-preflight:
 	python lab/labctl.py preflight
 
+# OPA reads policy/ only when it starts, so it is restarted on every lab-up (incident #8).
 lab-up: lab-env lab-preflight lab-pins
 	$(COMPOSE) up -d --build --wait
+	$(COMPOSE) up -d --force-recreate --no-deps --wait opa
 
 lab-bootstrap:
 	python lab/labctl.py bootstrap

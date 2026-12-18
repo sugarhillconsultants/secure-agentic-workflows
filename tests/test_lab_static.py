@@ -168,6 +168,8 @@ def test_approval_verifier_is_a_service_account_with_read_only_rights():
         c[f] for f in ("standardFlowEnabled", "implicitFlowEnabled", "directAccessGrantsEnabled")
     )
     assert labctl.VERIFIER_ROLES == ["view-users"]
+    assert c["fullScopeAllowed"] is False  # its token carries only view-users
+    assert labctl.ADMIN_API_SCOPE == "kc-admin-api"  # incident #9
     assert labctl.VERIFIER_CLIENT not in labctl.AUDIENCE_SCOPES.get("mcp-idp", [])
 
 
@@ -213,3 +215,28 @@ def test_busy_port_is_retried_before_failing():
     t[0], frees_at[8080] = 0.0, 99.0
     busy = labctl.busy_ports(ports, set(), is_free, 10.0, sleep, lambda: t[0])
     assert busy == [("keycloak", 8080)] and 10.0 <= t[0] < 11.0
+
+
+def test_lab_up_restarts_opa_so_policy_changes_load():
+    """Incident #8: OPA reads policy/ only at start."""
+    makefile = (ROOT / "Makefile").read_text()
+    recipe = makefile.split("\nlab-up:", 1)[1].split("\n\n", 1)[0]
+    assert "--force-recreate --no-deps --wait opa" in recipe
+
+
+def test_policy_drift_check_compares_names_and_contents(monkeypatch):
+    repo = {
+        f.name: f.read_text()
+        for f in (ROOT / "policy").rglob("*.rego")
+        if not f.name.endswith("_test.rego")
+    }
+    loaded = [{"id": f"/policy/saw/{n}", "raw": t} for n, t in repo.items()]
+    monkeypatch.setattr(labctl, "http", lambda *a, **k: {"result": loaded})
+    assert labctl.opa_policy_drift() == []
+    stale = [dict(p, raw="old") if p["id"].endswith("authz.rego") else p for p in loaded]
+    stale = [p for p in stale if not p["id"].endswith("approve.rego")]
+    monkeypatch.setattr(labctl, "http", lambda *a, **k: {"result": stale})
+    assert labctl.opa_policy_drift() == [
+        "approve.rego: not loaded",
+        "authz.rego: OPA has an old version",
+    ]

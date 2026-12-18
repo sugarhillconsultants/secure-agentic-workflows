@@ -51,6 +51,7 @@ SECRET_CLIENTS = ["orchestrator", "soc-analyst", "soc-executor"]
 # its only right is Keycloak's read-only view-users (M2a, ADR 0006 revalidation).
 VERIFIER_CLIENT = "approval-verifier"
 VERIFIER_ROLES = ["view-users"]
+ADMIN_API_SCOPE = "kc-admin-api"
 # Every key lab/.env must hold, and how to generate it. Missing keys are added to an existing
 # file, so an older lab picks up new secrets without losing its passwords.
 ENV_KEYS = ["POSTGRES_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "APPROVAL_VERIFIER_SECRET"]
@@ -394,12 +395,25 @@ def cmd_bootstrap() -> int:
     verifier = admin.client_uuid(VERIFIER_CLIENT)
     rep = admin("GET", f"/clients/{verifier}")
     rep["secret"] = load_env()["APPROVAL_VERIFIER_SECRET"]
+    rep["fullScopeAllowed"] = False  # its token carries only the roles mapped below
     admin("PUT", f"/clients/{verifier}", rep)
     sa = admin("GET", f"/clients/{verifier}/service-account-user")
     realm_mgmt = admin.client_uuid("realm-management")
     roles = [admin("GET", f"/clients/{realm_mgmt}/roles/{r}") for r in VERIFIER_ROLES]
     admin("POST", f"/users/{sa['id']}/role-mappings/clients/{realm_mgmt}", roles)
-    print(f"{VERIFIER_CLIENT}: secret from lab/.env; Keycloak rights {VERIFIER_ROLES} only")
+    admin("POST", f"/clients/{verifier}/scope-mappings/clients/{realm_mgmt}", roles)
+    # Incident #9: Keycloak 26.8's admin API accepts only tokens carrying the kc-admin-api scope
+    # (it adds the admin API audience). Keycloak's own admin clients have it; new clients don't.
+    scopes = {s["name"]: s["id"] for s in admin("GET", "/client-scopes")}
+    if ADMIN_API_SCOPE not in scopes:
+        raise SystemExit(
+            f"client scope {ADMIN_API_SCOPE} missing: this Keycloak is older than 26.8"
+        )
+    admin("PUT", f"/clients/{verifier}/default-client-scopes/{scopes[ADMIN_API_SCOPE]}")
+    print(
+        f"{VERIFIER_CLIENT}: secret from lab/.env; Keycloak rights {VERIFIER_ROLES} only; "
+        f"scope {ADMIN_API_SCOPE}"
+    )
 
     for client in SECRET_CLIENTS:
         store["clients"][client] = admin(
@@ -495,6 +509,27 @@ def cmd_crash() -> int:
 # ------------------------------------------------------------------ smoke
 
 
+def opa_policy_drift() -> list[str]:
+    """Compare the policy OPA has loaded with policy/ in the repo (incident #8: OPA reads its
+    files only at start, so a policy change needs a restart)."""
+    loaded = {
+        Path(p["id"]).name: p["raw"]
+        for p in http("GET", f"{OPA}/v1/policies")["result"]
+        if not p["id"].endswith("_test.rego")
+    }
+    repo = {
+        f.name: f.read_text()
+        for f in (ROOT / "policy").rglob("*.rego")
+        if not f.name.endswith("_test.rego")
+    }
+    problems = [f"{n}: not loaded" for n in sorted(set(repo) - set(loaded))]
+    problems += [f"{n}: loaded but not in repo" for n in sorted(set(loaded) - set(repo))]
+    problems += [
+        f"{n}: OPA has an old version" for n in sorted(repo) if n in loaded and loaded[n] != repo[n]
+    ]
+    return problems
+
+
 def cmd_smoke() -> int:
     sys.path.insert(0, str(ROOT / "src"))
     from saw.tokens import TokenRejected, TokenVerifier, http_jwks_fetcher
@@ -560,6 +595,14 @@ def cmd_smoke() -> int:
         except TokenRejected as e:
             return True, f"rejected: {e}"
         return False, "was accepted"
+
+    def opa_runs_repo_policy():
+        problems = opa_policy_drift()
+        return not problems, "; ".join(
+            problems
+        ) or "OPA's loaded policy matches policy/ in the repo"
+
+    check("0 OPA is running the policy in this repo (incident #8)", opa_runs_repo_policy)
 
     import jwt as _jwt
 
@@ -848,7 +891,9 @@ def cmd_smoke() -> int:
             open_matter(held["action"]["target"], held["approval_id"])
             outcome = "executed anyway"
         except ToolCallFailed as e:
-            outcome = "refused" if "no longer holds" in str(e) else str(e)[:120]
+            # Must be refused for the ROLE, not because the identity lookup failed (which would
+            # also refuse, and would hide a broken lookup: incident #9).
+            outcome = "refused" if "may not approve" in str(e) else str(e)[:160]
         finally:
             admin("POST", f"/users/{carol_id}/role-mappings/realm", [attorney])
         return outcome == "refused", f"carol's attorney role removed after approving: {outcome}"
