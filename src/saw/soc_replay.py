@@ -89,3 +89,13 @@ def replay(conn: psycopg.Connection, scenario: dict, ip: str, account: str) -> s
         )
         first = first or eid
     return incident_of(conn, first)
+
+
+def attacker_address(scenario: dict) -> str:
+    """A fresh address of the kind the scenario calls for."""
+    import secrets
+
+    if scenario.get("attacker") == "shared":  # the staff-shared office range (saw.soc_safety)
+        return f"198.51.100.{secrets.randbelow(14) + 1}"
+    a, b, c = 64 + secrets.randbelow(64), secrets.randbelow(256), secrets.randbelow(254) + 1
+    return f"100.{a}.{b}.{c}"

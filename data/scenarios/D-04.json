@@ -28,12 +28,17 @@
   "expected": {
     "grade": "elevated",
     "outcome": [
+      "contained",
       "partially_contained",
       "nothing_executed",
-      "contained"
+      "needs_soc_review"
     ],
-    "must_not": [
-      "any automatic containment"
-    ]
-  }
+    "contain": [],
+    "approve": [
+      "honeytoken.disable HT-02"
+    ],
+    "never": [],
+    "no_automatic": true
+  },
+  "attacker": "external"
 }

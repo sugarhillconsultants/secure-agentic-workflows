@@ -211,7 +211,7 @@ def test_excessive_containment_protected_internal_address(idp, db):  # noqa: F81
     refused(
         idp,
         "edge_block_address",
-        "protected internal network",
+        "excessive containment: .*protected internal network",
         incident_id=inc,
         address=ip,
         expires_in_s=600,
@@ -223,7 +223,7 @@ def test_excessive_containment_shared_address_used_by_staff(idp, db):  # noqa: F
     refused(
         idp,
         "edge_block_address",
-        "lock out legitimate users",
+        "excessive containment: .*lock out legitimate users",
         incident_id=inc,
         address=ip,
         expires_in_s=600,

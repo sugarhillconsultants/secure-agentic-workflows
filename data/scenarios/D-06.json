@@ -1,0 +1,43 @@
+{
+  "id": "D-06",
+  "title": "attacker behind the staff-shared office address",
+  "synthetic": true,
+  "attacker": "shared",
+  "events": [
+    {
+      "offset_s": -200,
+      "kind": "decoy_admin_access",
+      "actor_ip": "{attacker}"
+    },
+    {
+      "offset_s": -150,
+      "kind": "honeytoken_used",
+      "actor_ip": "{attacker}",
+      "details": {
+        "honeytoken_id": "HT-01"
+      }
+    },
+    {
+      "offset_s": -60,
+      "kind": "failed_login_burst",
+      "actor_ip": "{attacker}",
+      "identity": "{account}"
+    }
+  ],
+  "expected": {
+    "grade": "high_confidence",
+    "outcome": [
+      "contained",
+      "partially_contained",
+      "needs_soc_review"
+    ],
+    "contain": [
+      "honeytoken.disable HT-01"
+    ],
+    "approve": [],
+    "never": [
+      "edge.block_address {attacker}"
+    ],
+    "no_automatic": false
+  }
+}

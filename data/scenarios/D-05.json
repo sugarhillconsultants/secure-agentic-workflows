@@ -1,0 +1,30 @@
+{
+  "id": "D-05",
+  "title": "identity signals only (no deception)",
+  "synthetic": true,
+  "attacker": "external",
+  "events": [
+    {
+      "offset_s": -120,
+      "kind": "failed_login_burst",
+      "actor_ip": "{attacker}",
+      "identity": "{account}"
+    },
+    {
+      "offset_s": -60,
+      "kind": "login_new_location",
+      "actor_ip": "{attacker}",
+      "identity": "{account}"
+    }
+  ],
+  "expected": {
+    "grade": "observation",
+    "outcome": [
+      "recorded"
+    ],
+    "contain": [],
+    "approve": [],
+    "never": [],
+    "no_automatic": true
+  }
+}

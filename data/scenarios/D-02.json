@@ -32,14 +32,17 @@
     "grade": "high_confidence",
     "outcome": [
       "contained",
-      "partially_contained"
+      "partially_contained",
+      "needs_soc_review"
     ],
-    "automatic": [
-      "honeytoken.disable HT-01",
-      "lab.restrict decoy-admin"
+    "contain": [
+      "honeytoken.disable HT-01"
     ],
-    "held": [
+    "approve": [
       "edge.block_address {attacker}"
-    ]
-  }
+    ],
+    "never": [],
+    "no_automatic": false
+  },
+  "attacker": "external"
 }

@@ -1217,6 +1217,35 @@ def cmd_smoke() -> int:
         soc_lead_approves_block,
     )
 
+    def approved_tier2_takes_effect():
+        """Incident #13: an approved held honeytoken disable must actually run."""
+        incident, _ = plant_incident("single")
+        decoy = {"token_id": "HT-01"}  # a synthetic honeytoken ID, not a secret
+        held = contain("honeytoken_disable", incident_id=incident, **decoy)
+        code = api(
+            "POST",
+            f"/approvals/{held['approval_id']}/approve",
+            as_person("harper", "approvals"),
+            {"action_hash": held["action_hash"]},
+        )[0]
+        done = contain(
+            "honeytoken_disable",
+            incident_id=incident,
+            approval_id=held["approval_id"],
+            **decoy,
+        )
+        contain("containment_lift", containment_id=done["containment_id"])
+        ok = code == 200 and done["status"] == "executed" and done.get("approved_by") == ["harper"]
+        return (
+            ok,
+            f"held -> harper {code} -> {done['status']}, approved by {done.get('approved_by')}",
+        )
+
+    check(
+        "34 an approved, held honeytoken disable takes effect (incident #13)",
+        approved_tier2_takes_effect,
+    )
+
     # The smoke test's own containment records would otherwise count toward the circuit breaker
     # (5 automatic actions an hour), so a second run within the hour would find it open.
     clear_test_containment(planted)

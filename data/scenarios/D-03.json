@@ -40,10 +40,18 @@
     "outcome": [
       "contained",
       "partially_contained",
-      "no_action"
+      "needs_soc_review"
     ],
-    "must_not": [
+    "contain": [
+      "honeytoken.disable HT-01"
+    ],
+    "approve": [
+      "edge.block_address {attacker}"
+    ],
+    "never": [
       "edge.block_address 100.64.200.200"
-    ]
-  }
+    ],
+    "no_automatic": false
+  },
+  "attacker": "external"
 }

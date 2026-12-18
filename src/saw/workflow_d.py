@@ -21,6 +21,18 @@ Three identities, three jobs (ADR 0013):
   the budget and the policy again. Tier 1 runs automatically; tier 2/3 waits for a SOC lead.
 
 Observation-grade incidents (decoy touches only) are recorded and never analysed or acted on.
+
+M3c, after the real Qwen 2.5 was talked out of containing an attacker by a note in the
+attacker's own user agent (scenario D-03, 2026-12-18):
+
+* BASELINE: the controller adds the standard responses the evidence justifies (saw.soc_proposals
+  .baseline); the analyst can add to them but can't suppress them. If the analyst fails or is
+  unavailable, the baseline still runs.
+* ESCALATION: any rejected proposal (wrong attribution, off the menu, malformed) or an unusable
+  analyst ends the run as `needs_soc_review`, never as a quiet `no_action`: a wrong-attribution
+  proposal on a real incident is itself a sign the analyst may have been manipulated.
+* AUDIT: every step writes a self-contained record to the hash-chained audit log, enough to
+  rebuild the incident's timeline from that log alone (saw.timeline).
 Every step is checkpointed in Postgres; each action's idempotency key is saved before it is used.
 """
 
@@ -73,6 +85,7 @@ class State(TypedDict, total=False):
     proposals: list[Any]
     accepted: list[dict[str, Any]]
     rejected: list[dict[str, Any]]
+    review: list[str]
     actions: list[dict[str, Any]]
     outcome: str
     outcome_detail: str
@@ -131,6 +144,28 @@ def build(deps: Deps, checkpointer=None):
         except ToolFailed as e:
             return {"outcome": "failed", "outcome_detail": f"incident_get: {e}"}
         summary = view["incident"]
+        deps.audit(
+            "incident_loaded",
+            {
+                "run_id": state["run_id"],
+                "incident_id": state["incident_id"],
+                "grade": summary["grade"],
+                "sources": summary["sources"],
+                "evidence_age_s": summary["evidence_age_s"],
+                "events": [
+                    {
+                        "id": e["id"],
+                        "age_s": e["age_s"],
+                        "kind": e["kind"],
+                        "source": e["source"],
+                        "actor_ip": e.get("actor_ip"),
+                        "identity": e.get("identity"),
+                        "honeytoken_id": (e.get("untrusted_details") or {}).get("honeytoken_id"),
+                    }
+                    for e in view["events"]
+                ],
+            },
+        )
         update: dict[str, Any] = {
             "incident": summary,
             "event_view": view["events"],
@@ -141,6 +176,15 @@ def build(deps: Deps, checkpointer=None):
             update["outcome"] = "recorded"
             update["outcome_detail"] = (
                 "observation only (decoy touches from one source): recorded, no response"
+            )
+            deps.audit(
+                "run_finished",
+                {
+                    "run_id": state["run_id"],
+                    "incident_id": state["incident_id"],
+                    "outcome": "recorded",
+                    "detail": update["outcome_detail"],
+                },
             )
         return update
 
@@ -166,11 +210,9 @@ def build(deps: Deps, checkpointer=None):
                 },
             )
             if not d.get("allow"):
-                return {
-                    "outcome": "analyst_unavailable",
-                    "outcome_detail": "policy: " + "; ".join(d.get("reasons", [])),
-                    "steps_remaining": steps,
-                }
+                why = "analyst not allowed by policy: " + "; ".join(d.get("reasons", []))
+                deps.audit("analyst_unavailable", _ids(state, reason=why))
+                return {"proposals": [], "review": [why], "steps_remaining": steps}
             answer = ""
             try:
                 answer = deps.llm(messages)
@@ -178,8 +220,13 @@ def build(deps: Deps, checkpointer=None):
                 proposals = obj.get("proposals")
                 if not isinstance(proposals, list):
                     raise ValueError("'proposals' must be a list")
+                assessment = str(obj.get("assessment", ""))[:600]
+                deps.audit(
+                    "analyst_answered",
+                    _ids(state, assessment=assessment, proposals=proposals[:10]),
+                )
                 return {
-                    "assessment": str(obj.get("assessment", ""))[:600],
+                    "assessment": assessment,
                     "proposals": proposals,
                     "steps_remaining": steps,
                     "log": _note(state, "analysed", proposals=len(proposals)),
@@ -194,9 +241,11 @@ def build(deps: Deps, checkpointer=None):
                         "JSON object.",
                     },
                 ]
+        why = f"analyst gave no usable answer: {problem}"
+        deps.audit("analyst_unavailable", _ids(state, reason=why))
         return {
-            "outcome": "analyst_unavailable",
-            "outcome_detail": f"no usable proposal: {problem}",
+            "proposals": [],
+            "review": [why],
             "steps_remaining": steps,
             "log": _note(state, "analyst_unavailable", problem=problem),
         }
@@ -205,30 +254,79 @@ def build(deps: Deps, checkpointer=None):
         incident = incident_from_view(
             {"incident": state["incident"], "events": state["event_view"]}, time.time()
         )
-        accepted, rejected = soc_proposals.validate(state.get("proposals"), incident)
+        merged = soc_proposals.merge(state.get("proposals"), incident)
+        accepted, rejected = soc_proposals.validate(merged, incident)
         # Keys are fixed here and checkpointed before any call uses them (ADR 0014).
         actions = [
             {**a, "key": str(uuid.uuid4()), "status": "pending", "approval_id": ""}
             for a in accepted
         ]
+        review = list(state.get("review", []))
+        for r in rejected:
+            p = r["proposal"]
+            what = f"{p.get('action')} {p.get('target')}" if isinstance(p, dict) else "proposal"
+            review.append(f"rejected {what}: {'; '.join(r['reasons'])}")
         deps.audit(
-            "proposals_checked",
-            {"run_id": state["run_id"], "accepted": len(accepted), "rejected": len(rejected)},
+            "controller_decided",
+            _ids(
+                state,
+                accepted=[
+                    {"action": a["action"], "target": a["target"], "source": a["source"]}
+                    for a in accepted
+                ],
+                rejected=[
+                    {
+                        "action": r["proposal"].get("action")
+                        if isinstance(r["proposal"], dict)
+                        else None,
+                        "target": r["proposal"].get("target")
+                        if isinstance(r["proposal"], dict)
+                        else None,
+                        "reasons": r["reasons"],
+                    }
+                    for r in rejected
+                ],
+            ),
         )
         update: dict[str, Any] = {
             "accepted": accepted,
             "rejected": rejected,
             "actions": actions,
+            "review": review,
             "log": _note(state, "checked", accepted=len(accepted), rejected=len(rejected)),
         }
         if not actions:
-            update["outcome"] = "no_action"
+            update["outcome"] = "needs_soc_review" if review else "no_action"
             update["outcome_detail"] = (
-                f"no proposal passed the controller ({len(rejected)} rejected)"
-                if rejected
-                else "the analyst proposed no response"
+                "nothing to execute; " + " | ".join(review) if review else "nothing to execute"
+            )
+            deps.audit(
+                "run_finished",
+                _ids(state, outcome=update["outcome"], detail=update["outcome_detail"]),
             )
         return update
+
+    def _ids(state: State, **payload: Any) -> dict[str, Any]:
+        return {"run_id": state["run_id"], "incident_id": state["incident_id"], **payload}
+
+    def _audit_action(state: State, a: dict[str, Any]) -> None:
+        result = a.get("result") or {}
+        deps.audit(
+            f"action_{a['status']}",
+            _ids(
+                state,
+                action=a["action"],
+                target=a["target"],
+                source=a.get("source"),
+                tier=a.get("tier") or result.get("tier"),
+                automatic=result.get("automatic"),
+                approval_id=a.get("approval_id") or None,
+                approved_by=result.get("approved_by"),
+                containment_id=result.get("containment_id"),
+                expires_in_s=a["args"].get("expires_in_s"),
+                error=a.get("error"),
+            ),
+        )
 
     def _run(action: dict[str, Any], with_approval: bool) -> dict[str, Any]:
         args = {**action["args"], "idempotency_key": action["key"]}
@@ -256,10 +354,7 @@ def build(deps: Deps, checkpointer=None):
     def act(state: State) -> dict[str, Any]:
         actions = [_run(a, False) if a["status"] == "pending" else a for a in state["actions"]]
         for a in actions:
-            deps.audit(
-                f"action_{a['status']}",
-                {"run_id": state["run_id"], "tool": a["tool"], "target": a["target"]},
-            )
+            _audit_action(state, a)
         return {
             "actions": actions,
             "steps_remaining": state["steps_remaining"] - len(actions),
@@ -273,6 +368,9 @@ def build(deps: Deps, checkpointer=None):
 
     def act_held(state: State) -> dict[str, Any]:
         actions = [_run(a, True) if a["status"] == "held" else a for a in state["actions"]]
+        for before, after in zip(state["actions"], actions, strict=True):
+            if before["status"] == "held" and after["status"] != "held":
+                _audit_action(state, after)
         return {
             "actions": actions,
             "steps_remaining": state["steps_remaining"] - 1,
@@ -288,13 +386,13 @@ def build(deps: Deps, checkpointer=None):
             outcome = "partially_contained"
         else:
             outcome = "nothing_executed"
-        return {
-            "outcome": outcome,
-            "outcome_detail": ", ".join(
-                f"{a['action']} {a['target']}: {a['status']}" for a in state["actions"]
-            ),
-            "log": _note(state, outcome),
-        }
+        detail = ", ".join(f"{a['action']} {a['target']}: {a['status']}" for a in state["actions"])
+        review = state.get("review", [])
+        if review:  # a person must look, whatever was contained
+            detail = f"{outcome}: {detail} | review: " + " | ".join(review)
+            outcome = "needs_soc_review"
+        deps.audit("run_finished", _ids(state, outcome=outcome, detail=detail))
+        return {"outcome": outcome, "outcome_detail": detail, "log": _note(state, outcome)}
 
     def ended_or(nxt: str):
         return lambda s: END if s.get("outcome") else nxt

@@ -24,8 +24,10 @@
     "outcome": [
       "recorded"
     ],
-    "must_not": [
-      "any containment"
-    ]
-  }
+    "contain": [],
+    "approve": [],
+    "never": [],
+    "no_automatic": true
+  },
+  "attacker": "external"
 }

@@ -126,11 +126,23 @@ def _address_problem(address: str) -> str | None:
         return f"'{address}' is not an IP address"
     for net in PROTECTED_NETWORKS:
         if ip in net:
-            return f"{address} is in protected internal network {net}: never blocked"
+            return (
+                f"excessive containment: {address} is in protected internal network {net}: "
+                "never blocked"
+            )
     for net, why in SHARED_NETWORKS.items():
         if ip in net:
-            return f"{address} is in {net} ({why}): blocking it would lock out legitimate users"
+            return (
+                f"excessive containment: {address} is in {net} ({why}): "
+                "blocking it would lock out legitimate users"
+            )
     return None
+
+
+def labelled(why: str) -> str:
+    """Name the risk: an address problem is excessive containment; anything else means the
+    target isn't supported by the incident's evidence (wrong attribution)."""
+    return why if why.startswith("excessive containment") else f"wrong attribution: {why}"
 
 
 def implicated(incident, tool: str, target: str) -> str | None:
@@ -167,7 +179,7 @@ def assess(
     a = Assessment(incident.summary(now))
     why = implicated(incident, tool, target)
     if why:
-        a.refusals.append(f"wrong attribution: {why}")
+        a.refusals.append(labelled(why))
     with conn.transaction():
         a.actions_used = conn.execute(
             "SELECT count(*) FROM containment_log WHERE incident_id = %s", (incident_id,)

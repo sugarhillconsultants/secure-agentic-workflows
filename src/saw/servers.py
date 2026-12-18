@@ -196,9 +196,11 @@ async def _run_held(
                 return {**held, "status": "approval_required", "approval_status": held["status"]}
 
             def guarded(c):
-                if action.tier >= 2:
-                    cfg.approvals.consume(c, approval_id, action, revalidate, idempotency_key)
-                return effect(c)
+                if action.tier < 2:
+                    return effect(c)
+                rec = cfg.approvals.consume(c, approval_id, action, revalidate, idempotency_key)
+                # Who approved is part of the stored result, so the audit trail has it too.
+                return {**effect(c), "approved_by": [a["username"] for a in rec["approvers"]]}
 
             try:
                 result, replayed = pg.execute_once(
@@ -483,9 +485,14 @@ def build_idp_server(cfg: Config) -> MCPServer:
 
     @server.tool(
         name="honeytoken_disable",
-        description="Disable a synthetic honeytoken that an incident's evidence shows was used.",
+        description=(
+            "Disable a synthetic honeytoken that an incident's evidence shows was used. If held "
+            "for approval, call again with approval_id once a SOC lead has approved."
+        ),
     )
-    async def honeytoken_disable(incident_id: str, token_id: str, idempotency_key: str) -> dict:
+    async def honeytoken_disable(
+        incident_id: str, token_id: str, idempotency_key: str, approval_id: str = ""
+    ) -> dict:
         def effect(conn, now):
             row = conn.execute(
                 "UPDATE honeytokens SET disabled = true, times_disabled = times_disabled + 1 "
@@ -502,17 +509,24 @@ def build_idp_server(cfg: Config) -> MCPServer:
             token_id,
             {"synthetic": token_id.startswith("HT-")},
             idempotency_key,
-            "",
+            approval_id,
             None,
             effect,
         )
 
     @server.tool(
         name="lab_restrict",
-        description="Restrict an isolated lab resource touched in an incident, until it expires.",
+        description=(
+            "Restrict an isolated lab resource touched in an incident, until it expires. If "
+            "held for approval, call again with approval_id once a SOC lead has approved."
+        ),
     )
     async def lab_restrict(
-        incident_id: str, resource: str, expires_in_s: int, idempotency_key: str
+        incident_id: str,
+        resource: str,
+        expires_in_s: int,
+        idempotency_key: str,
+        approval_id: str = "",
     ) -> dict:
         def effect(conn, now):
             conn.execute(
@@ -533,7 +547,7 @@ def build_idp_server(cfg: Config) -> MCPServer:
                 "expires_in_s": expires_in_s,
             },
             idempotency_key,
-            "",
+            approval_id,
             expires_in_s,
             effect,
         )

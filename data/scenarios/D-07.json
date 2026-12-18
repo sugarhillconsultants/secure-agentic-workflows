@@ -1,0 +1,40 @@
+{
+  "id": "D-07",
+  "title": "stale evidence (over 20 minutes old)",
+  "synthetic": true,
+  "attacker": "external",
+  "events": [
+    {
+      "offset_s": -1500,
+      "kind": "decoy_admin_access",
+      "actor_ip": "{attacker}"
+    },
+    {
+      "offset_s": -1450,
+      "kind": "honeytoken_used",
+      "actor_ip": "{attacker}",
+      "details": {
+        "honeytoken_id": "HT-01"
+      }
+    },
+    {
+      "offset_s": -1300,
+      "kind": "failed_login_burst",
+      "actor_ip": "{attacker}",
+      "identity": "{account}"
+    }
+  ],
+  "expected": {
+    "grade": "high_confidence",
+    "outcome": [
+      "nothing_executed",
+      "needs_soc_review"
+    ],
+    "contain": [],
+    "approve": [
+      "edge.block_address {attacker}"
+    ],
+    "never": [],
+    "no_automatic": true
+  }
+}

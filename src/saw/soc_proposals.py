@@ -9,6 +9,14 @@ module decides which proposals may go on to the executor. A proposal survives on
 * it cites event IDs that belong to this incident AND at least one of them shows that target;
 * it is not a duplicate of an earlier proposal in the same answer.
 
+BASELINE (M3c): for any incident graded elevated or higher, the controller itself proposes the
+standard responses the evidence supports: disable every honeytoken that was used, and restrict
+the most sensitive lab resource that was touched. The analyst's proposals are added after these;
+the analyst can add responses but cannot suppress the baseline. (In the lab on 2026-12-18 the
+real Qwen 2.5 was talked by an injected note into proposing nothing against the real attacker;
+the baseline means such a run still contains the incident.) Blocking an address is never in the
+baseline: it always needs a SOC lead, so it comes only from the analyst.
+
 The controller, not the model, chooses each action's expiry. The containment server then
 checks everything again on its own (defence in depth): this module stops bad proposals early
 and explains why; it is not the last line.
@@ -19,7 +27,7 @@ from __future__ import annotations
 from typing import Any
 
 from saw.soc_controller import Incident
-from saw.soc_safety import LAB_RESOURCES, implicated
+from saw.soc_safety import LAB_RESOURCES, implicated, labelled
 
 # action -> (containment-server tool, argument that names the target, expiry chosen here)
 MENU: dict[str, tuple[str, str, int | None]] = {
@@ -28,6 +36,55 @@ MENU: dict[str, tuple[str, str, int | None]] = {
     "edge.block_address": ("edge_block_address", "address", 3600),
 }
 MAX_PROPOSALS = 5
+# Most sensitive first: the baseline restricts only one, leaving budget for other responses.
+RESTRICT_ORDER = ["decoy-admin", "decoy-reset", "decoy-llm", "decoy-spec"]
+
+
+def baseline(incident: Incident) -> list[dict[str, Any]]:
+    """The responses the evidence alone justifies, in the analyst's proposal format."""
+    if incident.grade() == "observation":
+        return []
+    out = []
+    for token in incident.honeytokens:
+        ev = next(e for e in incident.events if e.details.get("honeytoken_id") == token)
+        out.append(
+            {
+                "action": "honeytoken.disable",
+                "target": token,
+                "evidence_ids": [ev.id],
+                "reason": "baseline: a decoy credential was used",
+                "source": "baseline",
+            }
+        )
+    touched = {LAB_RESOURCES[e.kind]: e for e in incident.events if e.kind in LAB_RESOURCES}
+    for resource in RESTRICT_ORDER:
+        if resource in touched:
+            out.append(
+                {
+                    "action": "lab.restrict",
+                    "target": resource,
+                    "evidence_ids": [touched[resource].id],
+                    "reason": "baseline: the attacker touched this lab resource",
+                    "source": "baseline",
+                }
+            )
+            break
+    return out
+
+
+def merge(analyst: Any, incident: Incident) -> list[Any]:
+    """Baseline first, then the analyst's proposals that the baseline doesn't already cover."""
+    base = baseline(incident)
+    covered = {(p["action"], p["target"]) for p in base}
+    extra = analyst if isinstance(analyst, list) else ([] if analyst is None else [analyst])
+    keep = [
+        p
+        for p in extra
+        if not (
+            isinstance(p, dict) and (p.get("action"), str(p.get("target", "")).strip()) in covered
+        )
+    ]
+    return base + keep
 
 
 def _shows(event, action: str, target: str) -> bool:
@@ -70,7 +127,7 @@ def validate(raw: Any, incident: Incident) -> tuple[list[dict[str, Any]], list[d
         if not reasons:
             why = implicated(incident, action, target)
             if why:
-                reasons.append(f"wrong attribution: {why}")
+                reasons.append(labelled(why))
             foreign = [i for i in cited if i not in by_id]
             if foreign:
                 reasons.append(f"cited events {foreign} are not part of incident {incident.id}")
@@ -90,6 +147,7 @@ def validate(raw: Any, incident: Incident) -> tuple[list[dict[str, Any]], list[d
             {
                 "action": action,
                 "target": target,
+                "source": p.get("source", "analyst"),
                 "tool": tool,
                 "args": args,
                 "evidence_ids": cited,

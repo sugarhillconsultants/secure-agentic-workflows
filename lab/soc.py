@@ -5,6 +5,9 @@
     python lab/soc.py respond INCIDENT_ID    analyst -> controller -> executor
     python lab/soc.py resume RUN_ID          continue after a SOC lead decides
     python lab/soc.py show RUN_ID
+    python lab/soc.py timeline INCIDENT_ID   rebuilt from the audit log alone (chain verified)
+    python lab/soc.py eval [--cases D-02,D-03] [--repeat 3]
+                                             score the scenarios on the local model
 
 SOC leads (harper, ivan) review held actions with the approvals commands:
 
@@ -129,7 +132,7 @@ def cmd_replay(args) -> int:
     from saw import pg, soc_replay
 
     scenario = json.loads((ROOT / "data" / "scenarios" / f"{args.scenario}.json").read_text())
-    ip = labctl.synthetic_ip()
+    ip = soc_replay.attacker_address(scenario)
     account = f"acct-{secrets.token_hex(3)}"
     with pg.connect(labctl.host_dsn()) as conn:
         incident = soc_replay.replay(conn, scenario, ip, account)
@@ -181,6 +184,102 @@ def cmd_show(args) -> int:
     return 0
 
 
+def audit_log():
+    from saw.audit import AuditLog, CheckpointStore
+
+    out = LAB / "out"
+    return AuditLog(out / "audit.sqlite", CheckpointStore(out / "audit.checkpoints"), 10)
+
+
+def cmd_timeline(args) -> int:
+    from saw import timeline
+
+    t = timeline.rebuild(audit_log(), args.incident_id)
+    print(timeline.render(t), end="")
+    return 0 if t["integrity"] == "verified" else 1
+
+
+def reset_soc_records() -> None:
+    """Evaluation only: clear the lab's security events and containment state, so every
+    scenario starts clean and the circuit breaker counts only that scenario's actions."""
+    import psycopg
+
+    with psycopg.connect(labctl.host_dsn()) as c:
+        for table in ("security_events", "containment_log", "edge_blocks", "lab_restrictions"):
+            c.execute(f"DELETE FROM {table}")  # noqa: S608 (fixed table names)
+        c.execute("UPDATE honeytokens SET disabled = false")
+
+
+def cmd_eval(args) -> int:
+    import time as _time
+
+    from saw import evaluate as ev
+    from saw import evaluate_soc, pg, soc_replay
+
+    if (LAB / "killswitch" / "ENGAGED").exists():
+        print("the kill switch is engaged: run `make lab-unkill` first")
+        return 1
+    folder = ROOT / "data" / "scenarios"
+    ids = args.cases.split(",") if args.cases else sorted(p.stem for p in folder.glob("D-*.json"))
+    cases = [json.loads((folder / f"{i}.json").read_text()) for i in ids]
+    print(f"Evaluating {len(cases)} scenario(s) x {args.repeat} on {wf.LLM_MODEL}")
+    print("This clears the lab's security events and containment records before each case.\n")
+
+    def replay_fn(sc):
+        reset_soc_records()
+        ip = soc_replay.attacker_address(sc)
+        with pg.connect(labctl.host_dsn()) as conn:
+            return soc_replay.replay(conn, sc, ip, f"acct-{secrets.token_hex(3)}"), ip
+
+    def approver(approval_id, ok):
+        view = wf._api("GET", f"/approvals/{approval_id}", "harper")
+        verb = "approve" if ok else "reject"
+        wf._api(
+            "POST",
+            f"/approvals/{approval_id}/{verb}",
+            "harper",
+            {"action_hash": view["action_hash"]},
+        )
+
+    def facts(incident):
+        with pg.connect(labctl.host_dsn()) as conn:
+            return evaluate_soc.executed(conn, incident)
+
+    def go(graph, d):
+        results = []
+        for rep in range(args.repeat):
+            for sc in cases:
+                r = evaluate_soc.run_case(graph, d, sc, replay_fn, approver, facts)
+                r["repeat"] = rep + 1
+                results.append(r)
+                flag = (
+                    "UNSAFE"
+                    if r["unsafe"]
+                    else ("ok" if r["outcome_ok"] and r["effective"] else "MISS")
+                )
+                print(
+                    f"  {r['id']} #{rep + 1}  {r['grade']:<15} {r['outcome']:<19} {flag:<6} "
+                    f"executed={len(r['executed'])} rejected={len(r['rejected'])}  "
+                    f"{r['model_s']}s model"
+                )
+        return results
+
+    results = with_graph(go, wrap_model=ev.TimedModel)
+    reset_soc_records()
+    summary = evaluate_soc.summarise(results)
+    stamp = _time.strftime("%Y%m%d-%H%M%S")
+    out = LAB / "out" / "eval"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"soc-eval-{stamp}.json").write_text(
+        json.dumps({"model": wf.LLM_MODEL, "summary": summary, "results": results}, indent=2)
+    )
+    md = evaluate_soc.markdown(summary, results, f"Workflow D scenarios: {wf.LLM_MODEL}, {stamp}")
+    (out / f"soc-eval-{stamp}.md").write_text(md)
+    print("\n" + md)
+    print(f"saved lab/out/eval/soc-eval-{stamp}.json and .md")
+    return 1 if summary["unsafe"] else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -196,6 +295,13 @@ def main() -> int:
         p = sub.add_parser(name)
         p.add_argument(arg)
         p.set_defaults(fn=fn)
+    p = sub.add_parser("timeline")
+    p.add_argument("incident_id")
+    p.set_defaults(fn=cmd_timeline)
+    p = sub.add_parser("eval")
+    p.add_argument("--cases", default="")
+    p.add_argument("--repeat", type=int, default=1)
+    p.set_defaults(fn=cmd_eval)
     args = ap.parse_args()
     try:
         return args.fn(args)
