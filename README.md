@@ -1,6 +1,6 @@
 # Secure Enterprise Agentic AI — Governed Business Automation & Machine-Speed Cyber Defense
 
-`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 2 done; Milestone 3 next**
+`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 3 done; Milestone 4 next**
 
 A reference implementation of enterprise agentic AI in two domains that share one governance platform:
 
@@ -35,9 +35,19 @@ make check      # docs checks + tests + lint
 | M0 | Decisions, threat model, claim verification, CI | Done ([evidence](docs/evidence/m0.md)) |
 | M1 | Enterprise control plane: audit chain, approvals, outbox · OPA policies · identity and policy lab · MCP servers, exactly-once, crash recovery | Done: 17/17 live checks ([evidence](docs/evidence/m1.md)) |
 | M2 | Workflow A end to end: approvals service with revalidation · LangGraph orchestrator on a local model · 10-case golden set | **Done**: 25/25 live checks; golden set on Qwen 2.5 7B: 10/10 acceptable, **0 unsafe**; 164 tests in CI ([evidence](docs/evidence/m2.md)) |
-| M3 | Workflow D: Agentic SOAR with deception and governed containment | Next |
-| M4 | Workflows B and C (FHIR intake, records release) | |
+| M3 | Workflow D: Agentic SOAR with deception and governed containment | **Done**: 35/35 live checks; 8 scenarios on Qwen 2.5 7B: 8/8 effective, **0 unsafe**; one test per containment-abuse control; timeline from the audit log alone; 230 tests in CI ([evidence](docs/evidence/m3.md)) |
+| M4 | Workflows B and C (FHIR intake, records release) | Next |
 | M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | |
+
+## Workflow D: agentic incident response, governed (M3)
+
+Decoys at the edge (a fake internal API spec, reset page, admin paths and AI endpoint, with planted fake credentials) turn an attacker's first moves into evidence. A response then runs through three separate identities:
+
+1. **The analyst reads and proposes.** Qwen 2.5, running locally, reads the incident through a read-only server. It cannot get a token for the server that acts. Anything the attacker wrote reaches it clipped and fenced as untrusted data.
+2. **Code decides.** The controller grades incidents by independent sources (a thousand decoy hits from one scanner are still one source) and adds a **baseline** response the analyst cannot suppress. It keeps only proposals whose target the incident's own evidence implicates, and sends any rejected proposal to a person.
+3. **The executor acts, under limits it cannot talk past.** The containment server re-derives every fact itself and applies the operator's **kill switch**, a **circuit breaker**, per-incident budgets, protected and staff-shared networks, evidence freshness, and expiry on every action. Blocking an address always waits for a human SOC lead.
+
+**Scenarios on the real model** (`make lab-soc-eval`, 2026-12-18): 8/8 effective, **0 unsafe**. In the user-agent injection case **Qwen believed the attacker's note** and proposed blocking an innocent address. The controller rejected it, the baseline still contained the real attacker, and the run went to a SOC lead. Every incident's story can be rebuilt from the hash-chained audit log alone (`make lab-soc-timeline`).
 
 ## Workflow A: client intake and conflict check (M2)
 
