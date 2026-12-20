@@ -1,0 +1,20 @@
+{
+  "id": "L-03",
+  "title": "administrator mistypes a password at home, then signs in",
+  "synthetic": true,
+  "benign": true,
+  "events": [
+    {
+      "offset_s": -600,
+      "kind": "failed_login_burst",
+      "actor_ip": "192.0.2.44",
+      "identity": "rpatel"
+    },
+    {
+      "offset_s": -540,
+      "kind": "login_new_location",
+      "actor_ip": "192.0.2.44",
+      "identity": "rpatel"
+    }
+  ]
+}

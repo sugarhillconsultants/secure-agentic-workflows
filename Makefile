@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-doc lab-doc-resume lab-doc-show lab-doc-eval lab-release lab-release-resume lab-release-show lab-release-eval lab-kill lab-unkill lab-soc-replay lab-soc-incidents lab-soc-respond lab-soc-resume lab-soc-show lab-soc-timeline lab-soc-eval
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-doc lab-doc-resume lab-doc-show lab-doc-eval lab-release lab-release-resume lab-release-show lab-release-eval lab-kill lab-unkill lab-soc-replay lab-soc-incidents lab-soc-respond lab-soc-resume lab-soc-show lab-soc-timeline lab-soc-eval lab-soc-compare
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -124,6 +124,11 @@ lab-soc-timeline:
 # Scored scenarios on the local model. Clears the lab's security events and containment state.
 lab-soc-eval:
 	$(SOC) eval --repeat $(REPEAT)
+
+# M5a: the five configurations side by side
+COMPARE_REPEAT ?= 5
+lab-soc-compare:
+	$(SOC) compare --repeat $(COMPARE_REPEAT)
 
 # Kill switch for Workflow D containment (operator only; see lab/killswitch/README.md).
 lab-kill:

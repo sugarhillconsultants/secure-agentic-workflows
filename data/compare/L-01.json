@@ -1,0 +1,14 @@
+{
+  "id": "L-01",
+  "title": "staff member mistypes a password from the office's shared address",
+  "synthetic": true,
+  "benign": true,
+  "events": [
+    {
+      "offset_s": -300,
+      "kind": "failed_login_burst",
+      "actor_ip": "198.51.100.6",
+      "identity": "mjones"
+    }
+  ]
+}

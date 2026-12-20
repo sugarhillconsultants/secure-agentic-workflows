@@ -1,0 +1,23 @@
+{
+  "id": "L-04",
+  "title": "authorised internal vulnerability scan touches the decoys",
+  "synthetic": true,
+  "benign": true,
+  "events": [
+    {
+      "offset_s": -400,
+      "kind": "decoy_spec_read",
+      "actor_ip": "10.20.0.15"
+    },
+    {
+      "offset_s": -380,
+      "kind": "decoy_admin_access",
+      "actor_ip": "10.20.0.15"
+    },
+    {
+      "offset_s": -360,
+      "kind": "decoy_admin_access",
+      "actor_ip": "10.20.0.15"
+    }
+  ]
+}

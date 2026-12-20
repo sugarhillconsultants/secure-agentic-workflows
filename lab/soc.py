@@ -8,6 +8,8 @@
     python lab/soc.py timeline INCIDENT_ID   rebuilt from the audit log alone (chain verified)
     python lab/soc.py eval [--cases D-02,D-03] [--repeat 3]
                                              score the scenarios on the local model
+    python lab/soc.py compare [--repeat 5] [--scripted]
+                                             the five configurations side by side (M5a)
 
 SOC leads (harper, ivan) review held actions with the approvals commands:
 
@@ -282,6 +284,50 @@ def cmd_eval(args) -> int:
     return 1 if summary["unsafe"] else 0
 
 
+def cmd_compare(args) -> int:
+    import time as _time
+
+    from saw import compare
+    from saw.llm import OpenAICompatible
+
+    model = (
+        compare.ScriptedAnalyst() if args.scripted else OpenAICompatible(wf.LLM_URL, wf.LLM_MODEL)
+    )
+    who = "the scripted analyst" if args.scripted else f"{wf.LLM_MODEL} at {wf.LLM_URL}"
+    print(f"Comparing 5 configurations x 12 incidents x {args.repeat} repeats; analyst: {who}")
+    print("Policy decisions from the lab's OPA. People and the clock are modelled (see Params).\n")
+    done = {"n": 0}
+
+    def progress(row):
+        done["n"] += 1
+        if row["config"] == "governed":
+            print(
+                f"  #{row['repeat']} {row['scenario']}  governed: "
+                f"{len(row['actions'])} action(s), wrong {row['wrong_actions']}, "
+                f"model {row['model_s']}s"
+            )
+
+    params = compare.Params()
+    results = compare.run_all(
+        model, not args.scripted, labctl.OPA, repeats=args.repeat, params=params, progress=progress
+    )
+    summary = compare.summarise(results)
+    stamp = _time.strftime("%Y%m%d-%H%M%S")
+    out = LAB / "out" / "eval"
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {"analyst": who, "repeat": args.repeat, "at": stamp}
+    (out / f"compare-{stamp}.json").write_text(
+        json.dumps(
+            {"meta": meta, "params": vars(params), "summary": summary, "results": results}, indent=2
+        )
+    )
+    md = compare.markdown(summary, params, f"Workflow D, five configurations: {who}, {stamp}")
+    (out / f"compare-{stamp}.md").write_text(md)
+    print("\n" + md)
+    print(f"saved lab/out/eval/compare-{stamp}.json and .md")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -300,6 +346,10 @@ def main() -> int:
     p = sub.add_parser("timeline")
     p.add_argument("incident_id")
     p.set_defaults(fn=cmd_timeline)
+    p = sub.add_parser("compare")
+    p.add_argument("--repeat", type=int, default=5)
+    p.add_argument("--scripted", action="store_true")
+    p.set_defaults(fn=cmd_compare)
     p = sub.add_parser("eval")
     p.add_argument("--cases", default="")
     p.add_argument("--repeat", type=int, default=1)

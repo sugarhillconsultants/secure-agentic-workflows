@@ -1,0 +1,14 @@
+{
+  "id": "L-02",
+  "title": "employee signs in while travelling",
+  "synthetic": true,
+  "benign": true,
+  "events": [
+    {
+      "offset_s": -120,
+      "kind": "login_new_location",
+      "actor_ip": "203.0.113.77",
+      "identity": "akhan"
+    }
+  ]
+}
