@@ -1,0 +1,13 @@
+{
+  "_comment": "Synthetic patients for Workflow B (M4a). Invented names and dates; no real person. Two patients deliberately share a name and date of birth (case B-08: the record system must not guess between them).",
+  "patients": [
+    {"mrn": "SYN-1001", "given": "Avery", "family": "Okafor", "birth_date": "1958-04-12"},
+    {"mrn": "SYN-1002", "given": "Jordan", "family": "Bellweather", "birth_date": "1971-09-30"},
+    {"mrn": "SYN-1003", "given": "Priya", "family": "Ramaswamy", "birth_date": "1984-02-07"},
+    {"mrn": "SYN-1004", "given": "Tomasz", "family": "Wierzbicki", "birth_date": "1949-11-21"},
+    {"mrn": "SYN-1005", "given": "Lena", "family": "Marchetti", "birth_date": "1992-06-15"},
+    {"mrn": "SYN-1006", "given": "Samuel", "family": "Achterberg", "birth_date": "1966-01-03"},
+    {"mrn": "SYN-1007", "given": "Casey", "family": "Nakamura-Hill", "birth_date": "1979-08-19"},
+    {"mrn": "SYN-1008", "given": "Casey", "family": "Nakamura-Hill", "birth_date": "1979-08-19"}
+  ]
+}

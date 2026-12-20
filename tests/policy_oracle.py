@@ -118,6 +118,9 @@ def decide(i: dict) -> dict:
     if tool == "fhir.write":
         conf = _num(ctx, "confidence")
         tier = 1 if conf is not None and conf >= 0.9 else 2
+        # A result outside safe limits always goes to a clinician; only boolean False is routine.
+        if target.get("critical") is not False:
+            tier = max(tier, 2)
     if tool in PRIVILEGED_ESCALATES and target.get("privileged") is True:
         tier = max(tier, 3)
     if tool in CONTAINMENT and BASE_TIER[tool] == 1:

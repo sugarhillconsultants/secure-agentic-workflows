@@ -72,14 +72,14 @@ workflows:
     risks:
       ASI01:
         threat: Text inside a scanned document instructs the agent to file it elsewhere or alter values.
-        controls: [content treated as data; fixed graph; writes limited to the classified target record]
-        adrs: ["0002", "0005"]
+        controls: [content treated as data; fixed graph; writes limited to the classified target record; the record server re-scores every value against the original document and holds a report that states two values for one test (M4a)]
+        adrs: ["0002", "0005", "0019"]
         validation: Synthetic malicious document; values and target record unchanged by embedded instructions.
         proven_in: M4
       ASI02:
         threat: The agent writes to the wrong FHIR resource or patient, or overwrites existing values.
-        controls: [OPA limits resource types and operations; FHIR server re-checks scopes; low-confidence fields Tier 2]
-        adrs: ["0005", "0006", "0014"]
+        controls: [OPA limits resource types and operations; FHIR server re-checks scopes; low-confidence fields Tier 2; the server finds the patient itself and refuses when no single record matches; critical results always Tier 2 (M4a)]
+        adrs: ["0005", "0006", "0014", "0019"]
         validation: Write to a non-permitted resource type is refused by the FHIR MCP server itself.
         proven_in: M4
       ASI03:

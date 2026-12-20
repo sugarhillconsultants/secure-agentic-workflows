@@ -72,6 +72,8 @@ def _describe(kind: str, p: dict[str, Any]) -> list[str]:
             lines.append(f"    accepted {a['action']} {a['target']} ({a['source']})")
         for r in p.get("rejected", []):
             lines.append(f"    REJECTED {r['action']} {r['target']}: {'; '.join(r['reasons'])}")
+        for d in p.get("deferred", []):
+            lines.append(f"    deferred {d['action']} {d['target']}: {d['reason']}")
         return lines
     if kind.startswith("action_"):
         status = kind.removeprefix("action_")

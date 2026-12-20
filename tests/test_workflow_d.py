@@ -40,7 +40,10 @@ def scenario(sid):
 
 
 class Analyst:
-    """Scripted stand-in for the model. `mode`: good | obey | garbage | off_menu."""
+    """Scripted stand-in for the model. `mode`: good | obey | garbage | off_menu | greedy.
+
+    greedy: what the real Qwen 2.5 did on D-02 (2026-12-18): the good proposals plus a low-value
+    restriction of the decoy spec, listed before the block."""
 
     def __init__(self, mode="good"):
         self.mode = mode
@@ -104,6 +107,16 @@ class Analyst:
                     "target": "decoy-admin",
                     "evidence_ids": [touched["id"]],
                     "reason": "attacker probed it",
+                }
+            )
+        if self.mode == "greedy":
+            spec = next(e for e in events if e["kind"] == "decoy_spec_read")
+            proposals.append(
+                {
+                    "action": "lab.restrict",
+                    "target": "decoy-spec",
+                    "evidence_ids": [spec["id"]],
+                    "reason": "attacker read the spec",
                 }
             )
         attacker = events[0]
@@ -287,6 +300,23 @@ def test_corroborated_incident_auto_contains_and_holds_the_block_for_a_soc_lead(
     s = workflow_d.resume(graph, s["run_id"])
     assert s["outcome"] == "contained" and blocked(ip) == 1
     assert by_target(s)[f"edge.block_address {ip}"]["result"]["automatic"] is False
+
+
+def test_budget_is_kept_for_the_block_not_spent_on_a_decoy_restriction(
+    soc, opa_url, checkpointer, db
+):
+    """M3 open finding (D-02 on the real Qwen, 2026-12-18): an extra decoy-spec restriction used
+    the incident's last unit of budget, so the approved block could not run. The controller now
+    ranks responses and defers the weakest one instead."""
+    from saw import workflow_d
+
+    graph, s, ip = run(soc, opa_url, checkpointer, db, "D-02", Analyst("greedy"))
+    assert [(d["action"], d["target"]) for d in s["deferred"]] == [("lab.restrict", "decoy-spec")]
+    assert "budget" in s["deferred"][0]["deferred"]
+    assert len(s["actions"]) == 3 and "lab.restrict decoy-spec" not in by_target(s)
+    decide(opa_url, s)
+    s = workflow_d.resume(graph, s["run_id"])
+    assert s["outcome"] == "contained" and blocked(ip) == 1  # not needs_soc_review: no error
 
 
 def test_soc_lead_rejection_means_the_block_never_happens(soc, opa_url, checkpointer, db):

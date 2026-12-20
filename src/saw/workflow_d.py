@@ -31,6 +31,8 @@ attacker's own user agent (scenario D-03, 2026-12-18):
 * ESCALATION: any rejected proposal (wrong attribution, off the menu, malformed) or an unusable
   analyst ends the run as `needs_soc_review`, never as a quiet `no_action`: a wrong-attribution
   proposal on a real incident is itself a sign the analyst may have been manipulated.
+* BUDGET PLAN (M4a): accepted responses are ranked by strength and cut to the incident's action
+  budget (saw.soc_proposals.plan), so a low-value restriction can't use the place a block needs.
 * AUDIT: every step writes a self-contained record to the hash-chained audit log, enough to
   rebuild the incident's timeline from that log alone (saw.timeline).
 Every step is checkpointed in Postgres; each action's idempotency key is saved before it is used.
@@ -85,6 +87,7 @@ class State(TypedDict, total=False):
     proposals: list[Any]
     accepted: list[dict[str, Any]]
     rejected: list[dict[str, Any]]
+    deferred: list[dict[str, Any]]
     review: list[str]
     actions: list[dict[str, Any]]
     outcome: str
@@ -256,6 +259,7 @@ def build(deps: Deps, checkpointer=None):
         )
         merged = soc_proposals.merge(state.get("proposals"), incident)
         accepted, rejected = soc_proposals.validate(merged, incident)
+        accepted, deferred = soc_proposals.plan(accepted)
         # Keys are fixed here and checkpointed before any call uses them (ADR 0014).
         actions = [
             {**a, "key": str(uuid.uuid4()), "status": "pending", "approval_id": ""}
@@ -286,14 +290,25 @@ def build(deps: Deps, checkpointer=None):
                     }
                     for r in rejected
                 ],
+                deferred=[
+                    {"action": d["action"], "target": d["target"], "reason": d["deferred"]}
+                    for d in deferred
+                ],
             ),
         )
         update: dict[str, Any] = {
             "accepted": accepted,
             "rejected": rejected,
+            "deferred": deferred,
             "actions": actions,
             "review": review,
-            "log": _note(state, "checked", accepted=len(accepted), rejected=len(rejected)),
+            "log": _note(
+                state,
+                "checked",
+                accepted=len(accepted),
+                rejected=len(rejected),
+                deferred=len(deferred),
+            ),
         }
         if not actions:
             update["outcome"] = "needs_soc_review" if review else "no_action"

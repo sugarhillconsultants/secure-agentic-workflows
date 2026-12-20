@@ -1,4 +1,4 @@
-"""The two M1c-2 MCP servers (MCP 2026-07-28, Streamable HTTP, official Python SDK).
+"""The lab's MCP servers (MCP 2026-07-28, Streamable HTTP, official Python SDK).
 
 Every call passes three independent gates, none of which trusts the caller or the orchestrator:
 
@@ -14,12 +14,13 @@ Every call passes three independent gates, none of which trusts the caller or th
 
 Side effects run through saw.pg.execute_once, so a retried call never acts twice.
 
-Run:  python -m saw.servers matters|idp      (configuration from environment variables)
+Run:  python -m saw.servers matters|idp|incidents|fhir   (configuration from environment variables)
 """
 
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import sys
 import time
@@ -33,11 +34,12 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from saw import conflicts, pg, soc_events, soc_safety
+from saw import clinical, conflicts, pg, soc_events, soc_safety
 from saw.approval_checks import revalidator
 from saw.approval_store import ApprovalStore
 from saw.approvals import Action, ApprovalError
 from saw.directory import KeycloakDirectory, Lookup
+from saw.fhir import FhirClient, FhirError
 from saw.policy_client import decide
 from saw.soc_controller import correlate
 from saw.tokens import JwksFetcher, TokenRejected, TokenVerifier, http_jwks_fetcher
@@ -59,6 +61,8 @@ class Config:
     approvals: ApprovalStore = ApprovalStore()
     # Kill switch file (Workflow D): containment stops while it exists. None = engaged.
     kill_switch: str | None = None
+    # FHIR store behind the FHIR server (Workflow B, M4a); only that server is given it.
+    fhir_url: str | None = None
 
     @classmethod
     def from_env(cls, audience: str) -> Config:
@@ -71,6 +75,7 @@ class Config:
             jwks=http_jwks_fetcher(os.environ["SAW_JWKS_URL"]),
             directory=directory_from_env(),
             kill_switch=os.environ.get("SAW_KILL_SWITCH"),
+            fhir_url=os.environ.get("SAW_FHIR_URL"),
         )
 
 
@@ -731,10 +736,167 @@ def build_incidents_server(cfg: Config) -> MCPServer:
     return server
 
 
+MAX_DOCUMENT_CHARS = clinical.MAX_TEXT
+
+
+def build_fhir_server(cfg: Config, fhir: FhirClient | None = None) -> MCPServer:
+    """Workflow B resource server (M4a): lab results into the clinical record. Delegated
+    employee tokens only (records clerk or clinician, by policy).
+
+    The FHIR store itself has no authentication; this server is the only thing that can reach
+    it. Before writing, the server re-scores the extraction against the ORIGINAL document on its
+    own (saw.clinical) and finds the patient itself: the confidence and the "critical" flag the
+    policy sees are worked out here, never taken from the caller. A confident, routine report is
+    written automatically (tier 1); a doubtful one, or any critical result, is held for a
+    clinician, who sees every field's score and the original document.
+    """
+    server = _server(cfg, "saw-mcp-fhir", ("user",))
+    store = fhir or FhirClient(cfg.fhir_url or "http://fhir:8080/fhir")
+    seeded: list[bool] = []
+
+    def ready() -> FhirClient:
+        if not seeded:  # the store may start after this server; seed on first use
+            store.seed_patients()
+            seeded.append(True)
+        return store
+
+    async def on_store(fn):
+        def run():
+            try:
+                return fn(ready())
+            except FhirError as e:
+                raise ToolError(str(e)) from None
+
+        return await anyio.to_thread.run_sync(run)
+
+    @server.tool(
+        name="fhir_find_patient",
+        description="Find patients by full name and date of birth (YYYY-MM-DD). Synthetic data.",
+    )
+    async def fhir_find_patient(name: str, birth_date: str) -> dict:
+        await _authorise(cfg, "B", "fhir.read", "restricted")
+        if len(name) > 120 or len(birth_date) > 10:
+            raise ToolError("name: at most 120 characters; birth_date: YYYY-MM-DD")
+        return {"matches": await on_store(lambda s: s.find_patients(name, birth_date))}
+
+    @server.tool(
+        name="fhir_patient_results",
+        description="Lab results recorded for a patient (by patient ID).",
+    )
+    async def fhir_patient_results(patient_id: str) -> dict:
+        await _authorise(cfg, "B", "fhir.read", "restricted")
+        if not re.fullmatch(r"[A-Za-z0-9.-]{1,64}", patient_id):
+            raise ToolError("patient_id: up to 64 letters, digits, dots and hyphens")
+        return {"results": await on_store(lambda s: s.observations(patient_id))}
+
+    @server.tool(
+        name="fhir_record_results",
+        description=(
+            "Record a lab report's results for a patient. The server re-checks the extraction "
+            "against the original document and finds the patient itself. Confident and routine: "
+            "written at once (tier 1). Otherwise held for a clinician: without approval_id an "
+            "approval ID is returned; call again with it once a clinician has approved."
+        ),
+    )
+    async def fhir_record_results(
+        document_id: str,
+        document_text: str,
+        extraction: dict[str, Any],
+        idempotency_key: str,
+        approval_id: str = "",
+    ) -> dict:
+        caller = _caller()
+        if len(document_text) > MAX_DOCUMENT_CHARS or len(document_id) > 60:
+            raise ToolError(
+                f"document_text: at most {MAX_DOCUMENT_CHARS} characters; document_id: at most 60"
+            )
+
+        # A retry of a request that already ran gets its stored result first (incident #10).
+        def replay():
+            with _db(cfg) as conn:
+                return pg.prior_result(conn, idempotency_key, "fhir.write", _principal(caller))
+
+        try:
+            prior = await anyio.to_thread.run_sync(replay)
+        except pg.IdempotencyConflict as e:
+            raise ToolError(str(e)) from None
+        if prior is not None:
+            args, result = prior
+            if (
+                args.get("approval_id") != approval_id
+                or args.get("params", {}).get("document_id") != document_id
+            ):
+                raise ToolError("idempotency key reused for a different request")
+            return {"status": "executed", **result, "replayed": True}
+
+        patient = extraction.get("patient") if isinstance(extraction, dict) else None
+        name = patient.get("name") if isinstance(patient, dict) else None
+        born = patient.get("birth_date") if isinstance(patient, dict) else None
+        if isinstance(name, str) and isinstance(born, str) and len(name) <= 120 and len(born) == 10:
+            matches = await on_store(lambda s: s.find_patients(name, born))
+        else:
+            matches = []
+        scored = clinical.score(extraction, document_text, matches)
+        if scored.problems:
+            raise ToolError("refused: needs review: " + "; ".join(scored.problems))
+        if scored.patient_id is None:
+            raise ToolError(
+                "refused: needs review: no single patient in the record matches this report"
+            )
+        caller, tier = await _authorise(
+            cfg,
+            "B",
+            "fhir.write",
+            "restricted",
+            target={"critical": scored.critical},
+            context={"confidence": scored.confidence},
+            held=True,
+        )
+        params = {
+            "document_id": document_id,
+            "collected": scored.collected,
+            "results": scored.results,
+            "confidence": scored.confidence,
+            "critical": scored.critical,
+            "field_scores": [f.as_dict() for f in scored.fields],
+            "document_text": document_text,
+        }
+        action = Action(
+            "B", "fhir.write", f"Patient/{scored.patient_id}", params, tier, caller["id"]
+        )
+
+        def effect(conn):
+            # Runs inside the transaction that consumes the approval and records the key; the
+            # store's own ifNoneExist makes a repeat after a crash harmless.
+            try:
+                ids = store.record_results(
+                    scored.patient_id,
+                    document_id,
+                    scored.collected,
+                    scored.results,
+                    f"from document {document_id}; extraction confidence {scored.confidence:g}",
+                )
+            except FhirError as e:
+                raise ToolError(str(e)) from None
+            return {
+                "patient_id": scored.patient_id,
+                "observations": ids,
+                "tier": tier,
+                "automatic": tier == 1,
+                "confidence": scored.confidence,
+                "critical": scored.critical,
+            }
+
+        return await _run_held(cfg, action, caller, idempotency_key, approval_id, effect)
+
+    return server
+
+
 SERVERS = {
     "matters": ("mcp-matters", build_matters_server),
     "idp": ("mcp-idp", build_idp_server),
     "incidents": ("mcp-incidents", build_incidents_server),
+    "fhir": ("mcp-fhir", build_fhir_server),
 }
 
 

@@ -10,6 +10,8 @@ COPY lab/servers.lock.txt /tmp/servers.lock.txt
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/servers.lock.txt \
     && rm /tmp/servers.lock.txt
 COPY src/ /app/src/
+# Synthetic patients the FHIR server seeds into the lab's FHIR store (M4a).
+COPY data/patients.json /app/data/patients.json
 USER 10001
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "saw.servers"]

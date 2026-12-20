@@ -45,7 +45,7 @@
     "outbox.draft": {"tier": 1},
     "outbox.send": {"tier": 2, "egress": "party"},
     "fhir.read": {"tier": 1},
-    "fhir.write": {"tier": 2, "confidence_auto": 0.9},
+    "fhir.write": {"tier": 2, "confidence_auto": 0.9, "critical_tier": 2},
     "release.prepare": {"tier": 1},
     "release.send": {"tier": 3, "egress": "authorized_requester"},
     "events.read": {"tier": 1},

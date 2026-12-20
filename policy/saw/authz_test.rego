@@ -104,13 +104,31 @@ test_release_to_unverified_requester_denied if {
 # --- Workflow B confidence (ADR 0006)
 
 test_confident_extraction_is_automatic if {
-	i := object.union(req(user(["records_clerk"]), "B", "fhir.write", "confidential", {}), {"context": {"confidence": 0.93}})
+	i := object.union(req(user(["records_clerk"]), "B", "fhir.write", "confidential", {"critical": false}), {"context": {"confidence": 0.93}})
 	d := authz.decision with input as i
 	d.tier == 1
 }
 
 test_uncertain_extraction_needs_a_person if {
 	i := object.union(req(user(["records_clerk"]), "B", "fhir.write", "confidential", {}), {"context": {"confidence": 0.6}})
+	d := authz.decision with input as i
+	d.tier == 2
+}
+
+test_confident_but_critical_result_needs_a_clinician if {
+	i := object.union(req(user(["records_clerk"]), "B", "fhir.write", "restricted", {"critical": true}), {"context": {"confidence": 0.99}})
+	d := authz.decision with input as i
+	d.tier == 2
+}
+
+test_unstated_criticality_needs_a_clinician if {
+	i := object.union(req(user(["records_clerk"]), "B", "fhir.write", "restricted", {}), {"context": {"confidence": 0.99}})
+	d := authz.decision with input as i
+	d.tier == 2
+}
+
+test_string_false_is_not_routine if {
+	i := object.union(req(user(["records_clerk"]), "B", "fhir.write", "restricted", {"critical": "false"}), {"context": {"confidence": 0.99}})
 	d := authz.decision with input as i
 	d.tier == 2
 }

@@ -19,7 +19,7 @@ spec.loader.exec_module(labctl)
 
 def test_every_image_pinned_by_digest_and_matches_lock():
     assert labctl.check_compose_pins() == []
-    assert len(COMPOSE["services"]) == 8
+    assert len(COMPOSE["services"]) == 10
 
 
 def test_every_port_binds_to_localhost_only():
@@ -52,7 +52,7 @@ def test_orchestrator_is_confidential_and_has_no_service_account():
 
 
 def test_resource_servers_cannot_obtain_tokens():
-    for cid in ("mcp-matters", "mcp-idp", "approvals"):
+    for cid in ("mcp-matters", "mcp-idp", "approvals", "mcp-fhir"):
         c = CLIENTS[cid]
         assert not any(
             c[f]
@@ -123,7 +123,7 @@ def test_preflight_ignores_ports_the_lab_already_holds(monkeypatch, capsys):
     assert "LAB_POSTGRES_PORT" in capsys.readouterr().out
 
 
-MCP_SERVICES = ("mcp-matters", "mcp-idp", "approvals", "edge", "mcp-incidents")
+MCP_SERVICES = ("mcp-matters", "mcp-idp", "approvals", "edge", "mcp-incidents", "mcp-fhir")
 
 
 def test_mcp_servers_are_hardened_containers():
@@ -272,3 +272,24 @@ def test_soc_leads_exist_with_only_the_soc_lead_role():
     for name in ("harper", "ivan"):
         assert users[name]["realmRoles"] == ["soc_lead"] and name in labctl.LAB_USERS
     assert "soc_lead" in {r["name"] for r in REALM["roles"]["realm"]}
+
+
+def test_fhir_store_is_reachable_only_through_the_fhir_server():
+    """M4a: HAPI FHIR has no authentication of its own. It publishes no port, sits only on an
+    internal network, and the FHIR MCP server is the only other member of that network."""
+    store = COMPOSE["services"]["fhir"]
+    assert "ports" not in store and store["networks"] == ["clinical"]
+    assert COMPOSE["networks"]["clinical"]["internal"] is True
+    members = [
+        n for n, svc in COMPOSE["services"].items() if "clinical" in (svc.get("networks") or [])
+    ]
+    assert sorted(members) == ["fhir", "mcp-fhir"]
+    assert store["cap_drop"] == ["ALL"] and "no-new-privileges:true" in store["security_opt"]
+    assert COMPOSE["services"]["mcp-fhir"]["environment"]["SAW_FHIR_URL"] == "http://fhir:8080/fhir"
+    assert labctl.AUDIENCE_SCOPES["mcp-fhir"] == ["orchestrator"]
+
+
+def test_workflow_b_people_exist_with_their_roles():
+    users = {u["username"]: u for u in REALM["users"]}
+    assert users["dana"]["realmRoles"] == ["records_clerk"]
+    assert users["erin"]["realmRoles"] == ["clinician"]

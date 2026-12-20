@@ -7,6 +7,7 @@
 #   data_class: "public" | "internal" | "confidential" | "restricted"
 #   target:     tool-specific facts (provider, verified_party, privileged, expires_in_s, ...)
 #   context:    {confidence}                       (Workflow B extraction)
+#   target:     {critical}                         (Workflow B: a result outside safe limits)
 #   incident:   {corroborating_signals, evidence_age_s}   (Workflow D)
 #   context:    {circuit_open}                            (Workflow D, M3a-2)
 #   budget:     {steps_remaining, actions_remaining}
@@ -169,6 +170,16 @@ escalations contains t if {
 	input.target.privileged == true
 	t := tool_def.privileged_tier
 }
+
+# Workflow B (M4a): a result outside its safe limits is always seen by a clinician, however
+# confident the extraction. Only an explicit boolean `false` counts as routine (fail closed).
+escalations contains t if {
+	tool_def.critical_tier
+	not routine_result
+	t := tool_def.critical_tier
+}
+
+routine_result if input.target.critical == false
 
 # Automatic containment needs several independent corroborating signals (ADR 0016).
 escalations contains 2 if {

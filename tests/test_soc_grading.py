@@ -182,3 +182,38 @@ def test_policy_allows_automatic_containment_when_corroborated_and_fresh():
     assert d["allow"] is True and d["tier"] == 1
     stale = _decide(inc.summary(T0 + 30 + 901), "lab.restrict", LAB)
     assert stale["allow"] is False and "containment needs fresh evidence" in stale["reasons"]
+
+
+# ---------------------------------------------------------------- budget plan (M4a)
+
+
+def _acc(action, target):
+    return {"action": action, "target": target}
+
+
+def test_plan_ranks_block_first_and_defers_the_weakest_restriction():
+    from saw.soc_proposals import plan
+
+    accepted = [
+        _acc("honeytoken.disable", "HT-01"),
+        _acc("lab.restrict", "decoy-admin"),
+        _acc("lab.restrict", "decoy-spec"),
+        _acc("edge.block_address", "203.0.113.7"),
+    ]
+    kept, deferred = plan(accepted, budget=3)
+    assert [k["action"] for k in kept] == [
+        "edge.block_address",
+        "honeytoken.disable",
+        "lab.restrict",
+    ]
+    assert kept[2]["target"] == "decoy-admin"
+    assert [(d["target"], "budget" in d["deferred"]) for d in deferred] == [("decoy-spec", True)]
+
+
+def test_plan_keeps_everything_that_fits_and_never_goes_below_zero():
+    from saw.soc_proposals import plan
+
+    two = [_acc("lab.restrict", "decoy-spec"), _acc("honeytoken.disable", "HT-02")]
+    assert len(plan(two, budget=3)[0]) == 2 and plan(two, budget=3)[1] == []
+    kept, deferred = plan(two, budget=-1)
+    assert kept == [] and len(deferred) == 2

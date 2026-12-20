@@ -46,6 +46,8 @@ AUDIENCE_SCOPES = {
     "approvals": ["orchestrator"],
     # M3b: the analyst reads incidents here; it can never get a containment-server token.
     "mcp-incidents": ["soc-analyst"],
+    # M4a: Workflow B's records clerk and clinician reach the clinical record only here.
+    "mcp-fhir": ["orchestrator"],
 }
 SERVICE_ACCOUNT_ROLES = {"soc-analyst": "soc_analyst_agent", "soc-executor": "soc_executor_agent"}
 SECRET_CLIENTS = ["orchestrator", "soc-analyst", "soc-executor"]
@@ -154,6 +156,7 @@ def lab_ports() -> dict[str, int]:
         "approvals": 8703,
         "edge": 8704,
         "mcp-incidents": 8705,
+        "mcp-fhir": 8706,
     }
 
 
@@ -1245,6 +1248,108 @@ def cmd_smoke() -> int:
         "34 an approved, held honeytoken disable takes effect (incident #13)",
         approved_tier2_takes_effect,
     )
+
+    # ---------------------------------------------------------------- Workflow B (M4a)
+    fhir_url = "http://localhost:8706/mcp"
+    report = (
+        "Northgate Community Laboratory (synthetic)\n"
+        "Patient: Avery Okafor    Date of birth: 12 April 1958\n"
+        "Specimen collected: December 3, 2026\n"
+        "Sodium               139 mmol/L    (135 - 145)\n"
+        "Potassium            POTASSIUM mmol/L    (3.5 - 5.1)\n"
+    )
+
+    def lab_report(potassium: str) -> tuple[str, dict]:
+        extraction = {
+            "document_type": "lab_result",
+            "patient": {"name": "Avery Okafor", "birth_date": "1958-04-12"},
+            "collected": "2026-12-03",
+            "results": [
+                {"test": "sodium", "value": "139", "unit": "mmol/L"},
+                {"test": "potassium", "value": potassium, "unit": "mmol/L"},
+            ],
+        }
+        return report.replace("POTASSIUM", potassium), extraction
+
+    def record(username: str, potassium: str, key: str, doc: str, approval_id: str = ""):
+        text, extraction = lab_report(potassium)
+        args = {
+            "document_id": doc,
+            "document_text": text,
+            "extraction": extraction,
+            "idempotency_key": key,
+            "approval_id": approval_id,
+        }
+        return call_tool(fhir_url, as_person(username, "mcp-fhir"), "fhir_record_results", args)
+
+    def fhir_store_up():
+        # HAPI FHIR takes a minute or two to start; the server seeds patients on first use.
+        t0 = time.time()
+        last = ""
+        while time.time() - t0 < 240:
+            try:
+                found = call_tool(
+                    fhir_url,
+                    as_person("dana", "mcp-fhir"),
+                    "fhir_find_patient",
+                    {"name": "Avery Okafor", "birth_date": "1958-04-12"},
+                )
+                ok = len(found["matches"]) == 1
+                return ok, f"1 synthetic patient found after {time.time() - t0:.0f}s"
+            except ToolCallFailed as e:
+                last = str(e)[:120]
+                time.sleep(5)
+        return False, f"FHIR store not ready after 240s: {last}"
+
+    check(
+        "35 the FHIR store answers, only through the FHIR server (patients seeded)", fhir_store_up
+    )
+
+    def routine_is_automatic():
+        key, doc = str(_uuid.uuid4()), f"SMOKE-{_uuid.uuid4().hex[:8]}"
+        done = record("dana", "4.4", key, doc)
+        again = record("dana", "4.4", key, doc)
+        ok = done.get("automatic") is True and done["tier"] == 1 and again["replayed"] is True
+        return (
+            ok,
+            f"tier {done.get('tier')}, {len(done.get('observations', []))} results; retry replayed",
+        )
+
+    check(
+        "36 a confident, routine lab report is recorded automatically, once", routine_is_automatic
+    )
+
+    def critical_needs_clinician():
+        key, doc = str(_uuid.uuid4()), f"SMOKE-{_uuid.uuid4().hex[:8]}"
+        held = record("dana", "6.8", key, doc)
+        if held.get("status") != "approval_required":
+            return False, f"not held: {held.get('status')}"
+        body = {"action_hash": held["action_hash"]}
+        path = f"/approvals/{held['approval_id']}/approve"
+        clerk = api("POST", path, as_person("dana", "approvals"), body)[0]
+        clinician = api("POST", path, as_person("erin", "approvals"), body)[0]
+        done = record("dana", "6.8", key, doc, held["approval_id"])
+        ok = clerk == 403 and clinician == 200 and done.get("approved_by") == ["erin"]
+        return ok, f"held (critical); dana {clerk}, erin {clinician}; then {done.get('status')}"
+
+    check(
+        "37 a critical result waits for a clinician: the clerk cannot approve, erin can",
+        critical_needs_clinician,
+    )
+
+    def paralegal_denied():
+        try:
+            call_tool(
+                fhir_url,
+                as_person("alice", "mcp-fhir"),
+                "fhir_find_patient",
+                {"name": "Avery Okafor", "birth_date": "1958-04-12"},
+            )
+            return False, "a paralegal could read the clinical record"
+        except ToolCallFailed as e:
+            return "denied by policy" in str(e), str(e)[:120]
+
+    check("38 a paralegal is refused by policy at the FHIR server", paralegal_denied)
 
     # The smoke test's own containment records would otherwise count toward the circuit breaker
     # (5 automatic actions an hour), so a second run within the hour would find it open.

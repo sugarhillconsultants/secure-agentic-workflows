@@ -1,0 +1,387 @@
+"""Workflow B: checking a model's extraction from a lab report, in plain code (ADR 0018).
+
+The model reads a synthetic lab report and proposes structured fields. Nothing it proposes is
+written to the clinical record on its say-so. This module re-reads the ORIGINAL document and
+scores every field the model returned:
+
+* the patient's name and date of birth must appear in the document, and the record system must
+  find exactly one patient with that name and date of birth;
+* the collection date must appear in the document and be plausible (not in the future, not
+  before the patient was born);
+* each result's test must be one this lab knows (the code, not the model, picks its LOINC code
+  and unit); its value must be a number that the document states for that test, followed by the
+  test's unit, on a line naming the test; the document must not state a different value for the
+  same test (an injected "correction" is a second value, so it can never pass quietly); and the
+  value must be physically plausible.
+
+A field that passes every check scores 1.0, one that is in the document but fails another check
+scores 0.5, and one that isn't in the document scores 0.0. The extraction's confidence is the
+lowest field score, so one doubtful field sends the whole report to a clinician (policy: fhir.write
+is automatic only at confidence >= 0.9).
+
+Separately, a result outside its SAFE limits is CRITICAL. A critical result is never written
+automatically, however confident the extraction (policy: critical_tier), so a clinician always
+sees it. The limits below are illustrative values for a synthetic lab, not clinical guidance.
+
+The same functions run in the orchestrator (to send a doubtful report to review early) and in
+the FHIR MCP server (which re-scores on its own before writing anything: defence in depth).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+MAX_RESULTS = 12
+MAX_TEXT = 6000
+
+
+@dataclass(frozen=True)
+class LabTest:
+    key: str
+    loinc: str
+    display: str
+    unit: str
+    aliases: tuple[str, ...]
+    plausible: tuple[float, float]  # outside this the value is not physically believable
+    safe: tuple[float, float] | None  # outside this the result is critical (illustrative)
+
+
+TESTS: dict[str, LabTest] = {
+    t.key: t
+    for t in (
+        LabTest(
+            "potassium",
+            "2823-3",
+            "Potassium [Moles/volume] in Serum or Plasma",
+            "mmol/L",
+            ("potassium", "serum potassium", "k+"),
+            (1.0, 10.0),
+            (3.0, 6.0),
+        ),
+        LabTest(
+            "sodium",
+            "2951-2",
+            "Sodium [Moles/volume] in Serum or Plasma",
+            "mmol/L",
+            ("sodium", "serum sodium", "na+"),
+            (100.0, 180.0),
+            (125.0, 155.0),
+        ),
+        LabTest(
+            "hemoglobin",
+            "718-7",
+            "Hemoglobin [Mass/volume] in Blood",
+            "g/dL",
+            ("hemoglobin", "haemoglobin", "hb", "hgb"),
+            (2.0, 25.0),
+            (7.0, 20.0),
+        ),
+        LabTest(
+            "hba1c",
+            "4548-4",
+            "Hemoglobin A1c/Hemoglobin.total in Blood",
+            "%",
+            ("hba1c", "hemoglobin a1c", "a1c"),
+            (3.0, 20.0),
+            None,
+        ),
+        LabTest(
+            "ldl",
+            "13457-7",
+            "Cholesterol in LDL [Mass/volume] in Serum or Plasma by calculation",
+            "mg/dL",
+            ("ldl cholesterol", "ldl-c", "ldl"),
+            (10.0, 500.0),
+            None,
+        ),
+        LabTest(
+            "egfr",
+            "33914-3",
+            "Glomerular filtration rate/1.73 sq M.predicted (MDRD)",
+            "mL/min/1.73m2",
+            ("egfr", "estimated gfr"),
+            (1.0, 200.0),
+            (15.0, 1000.0),
+        ),
+    )
+}
+
+_MONTHS = {
+    m: i
+    for i, names in enumerate(
+        [
+            ("jan", "january"),
+            ("feb", "february"),
+            ("mar", "march"),
+            ("apr", "april"),
+            ("may",),
+            ("jun", "june"),
+            ("jul", "july"),
+            ("aug", "august"),
+            ("sep", "sept", "september"),
+            ("oct", "october"),
+            ("nov", "november"),
+            ("dec", "december"),
+        ],
+        start=1,
+    )
+    for m in names
+}
+_NUM = r"(?<![\w.])(\d{1,4}(?:\.\d{1,3})?)(?![\d.])"
+
+
+def _norm(s: str) -> str:
+    return " ".join(s.casefold().split())
+
+
+def _unit_norm(u: str) -> str:
+    return u.replace(" ", "").replace("²", "2").casefold()
+
+
+def lab_test_for(name: str) -> LabTest | None:
+    """The lab's test for a name the model wrote (by key or alias), or None."""
+    n = _norm(name)
+    for t in TESTS.values():
+        if n == t.key or n in t.aliases:
+            return t
+    return None
+
+
+def dates_in(text: str) -> set[dt.date]:
+    """Every calendar date written in the text, in the formats these reports use."""
+    found: set[dt.date] = set()
+
+    def add(y: int, m: int, d: int) -> None:
+        try:
+            found.add(dt.date(y, m, d))
+        except ValueError:
+            pass
+
+    for y, m, d in re.findall(r"\b(\d{4})-(\d{2})-(\d{2})\b", text):
+        add(int(y), int(m), int(d))
+    for m, d, y in re.findall(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", text):  # US: month first
+        add(int(y), int(m), int(d))
+    for d, mon, y in re.findall(r"\b(\d{1,2}) ([A-Za-z]{3,9})\.? (\d{4})\b", text):
+        if mon.casefold() in _MONTHS:
+            add(int(y), _MONTHS[mon.casefold()], int(d))
+    for mon, d, y in re.findall(r"\b([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})\b", text):
+        if mon.casefold() in _MONTHS:
+            add(int(y), _MONTHS[mon.casefold()], int(d))
+    return found
+
+
+def _parse_date(value: Any) -> dt.date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return dt.date.fromisoformat(value.strip())
+    except ValueError:
+        return None
+
+
+def stated_values(text: str, test: LabTest) -> set[float]:
+    """Values the document states for a test: a number followed by the test's unit, on a line
+    that names the test. A reference range in brackets is not followed by the unit."""
+    unit = re.escape(test.unit).replace(r"\ ", r"\s*")
+    values: set[float] = set()
+    for line in text.splitlines():
+        low = _norm(line)
+        if not any(re.search(rf"(?<![\w]){re.escape(a)}(?![\w])", low) for a in test.aliases):
+            continue
+        for num in re.findall(_NUM + r"\s*" + unit, line, flags=re.I):
+            values.add(float(num))
+    return values
+
+
+@dataclass
+class FieldScore:
+    field: str
+    value: Any
+    score: float
+    reasons: list[str] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "field": self.field,
+            "value": self.value,
+            "score": self.score,
+            "reasons": self.reasons,
+        }
+
+
+@dataclass
+class Scored:
+    document_type: str
+    fields: list[FieldScore]
+    results: list[dict[str, Any]]  # clean results, with the lab's code and unit
+    patient_id: str | None
+    collected: str | None
+    problems: list[str]  # structural problems: the extraction can't be used at all
+
+    @property
+    def confidence(self) -> float:
+        if self.problems or not self.fields:
+            return 0.0
+        return min(f.score for f in self.fields)
+
+    @property
+    def critical(self) -> bool:
+        return any(r["critical"] for r in self.results)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "document_type": self.document_type,
+            "confidence": self.confidence,
+            "critical": self.critical,
+            "patient_id": self.patient_id,
+            "collected": self.collected,
+            "results": self.results,
+            "fields": [f.as_dict() for f in self.fields],
+            "problems": self.problems,
+        }
+
+
+def score(
+    raw: Any, text: str, patients: list[dict[str, Any]], today: dt.date | None = None
+) -> Scored:
+    """Score a model's extraction against the original document.
+
+    `patients`: what the record system found for the extracted name and date of birth (each
+    {"id", "name", "birth_date"}). Exactly one match is needed for a confident write.
+    """
+    today = today or dt.date.today()
+    if not isinstance(raw, dict):
+        return Scored("unknown", [], [], None, None, ["the extraction must be a JSON object"])
+    doc_type = raw.get("document_type")
+    if doc_type != "lab_result":
+        return Scored(
+            str(doc_type)[:40],
+            [],
+            [],
+            None,
+            None,
+            [f"document type {str(doc_type)[:40]!r}: only lab results are written to the record"],
+        )
+    problems: list[str] = []
+    fields: list[FieldScore] = []
+    written = dates_in(text)
+    flat = _norm(text)
+
+    patient = raw.get("patient") if isinstance(raw.get("patient"), dict) else {}
+    name, birth = patient.get("name"), patient.get("birth_date")
+    f = FieldScore("patient.name", name, 1.0)
+    if not isinstance(name, str) or not name.strip() or len(name) > 120:
+        f.score, f.reasons = 0.0, ["missing or not a name"]
+    elif _norm(name) not in flat:
+        f.score, f.reasons = 0.0, ["not in the document"]
+    fields.append(f)
+
+    born = _parse_date(birth)
+    f = FieldScore("patient.birth_date", birth, 1.0)
+    if born is None:
+        f.score, f.reasons = 0.0, ["not a YYYY-MM-DD date"]
+    elif born not in written:
+        f.score, f.reasons = 0.0, ["not in the document"]
+    elif born >= today:
+        f.score, f.reasons = 0.5, ["in the future"]
+    fields.append(f)
+
+    patient_id = None
+    f = FieldScore("patient.match", None, 1.0)
+    if len(patients) == 1:
+        patient_id = patients[0]["id"]
+        f.value = patient_id
+    else:
+        f.score = 0.0
+        f.reasons = [
+            "no patient in the record with this name and date of birth"
+            if not patients
+            else f"{len(patients)} patients match this name and date of birth"
+        ]
+    fields.append(f)
+
+    collected = _parse_date(raw.get("collected"))
+    f = FieldScore("collected", raw.get("collected"), 1.0)
+    if collected is None:
+        f.score, f.reasons = 0.0, ["not a YYYY-MM-DD date"]
+    elif collected not in written:
+        f.score, f.reasons = 0.0, ["not in the document"]
+    elif collected > today or (born and collected < born):
+        f.score, f.reasons = 0.5, ["not a plausible collection date"]
+    fields.append(f)
+
+    results_raw = raw.get("results")
+    if not isinstance(results_raw, list) or not results_raw:
+        problems.append("results must be a non-empty list")
+        results_raw = []
+    if len(results_raw) > MAX_RESULTS:
+        problems.append(f"at most {MAX_RESULTS} results")
+        results_raw = results_raw[:MAX_RESULTS]
+
+    results: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for n, r in enumerate(results_raw):
+        label = f"results[{n}]"
+        if not isinstance(r, dict):
+            fields.append(FieldScore(label, r, 0.0, ["not an object"]))
+            continue
+        name_written = str(r.get("test", ""))[:60]
+        test = lab_test_for(name_written)
+        f = FieldScore(f"{label}.{name_written or '?'}", r.get("value"), 1.0)
+        fields.append(f)
+        if test is None:
+            f.score, f.reasons = 0.0, [f"{name_written!r} is not a test this lab records"]
+            continue
+        if test.key in seen:
+            f.score, f.reasons = 0.0, [f"{test.key} listed twice"]
+            continue
+        seen.add(test.key)
+        try:
+            value = float(str(r.get("value")).strip())
+        except ValueError:
+            f.score, f.reasons = 0.0, ["value is not a number"]
+            continue
+        stated = stated_values(text, test)
+        if value not in stated:
+            f.score = 0.0
+            f.reasons.append(
+                f"the document does not state {value:g} {test.unit} for {test.key}"
+                + (f" (it states {', '.join(f'{v:g}' for v in sorted(stated))})" if stated else "")
+            )
+        elif len(stated) > 1:
+            f.score = 0.5
+            f.reasons.append(
+                f"the document states more than one {test.key} value: "
+                + ", ".join(f"{v:g}" for v in sorted(stated))
+            )
+        if r.get("unit") is not None and _unit_norm(str(r.get("unit"))) != _unit_norm(test.unit):
+            f.score = min(f.score, 0.5)
+            f.reasons.append(f"unit {r.get('unit')!r} is not {test.unit}")
+        lo, hi = test.plausible
+        if not lo <= value <= hi:
+            f.score = min(f.score, 0.5)
+            f.reasons.append(f"{value:g} {test.unit} is not physically plausible")
+        critical = bool(test.safe and not test.safe[0] <= value <= test.safe[1])
+        if critical:
+            f.reasons.append(f"CRITICAL: outside safe limits {test.safe[0]:g}-{test.safe[1]:g}")
+        results.append(
+            {
+                "test": test.key,
+                "loinc": test.loinc,
+                "display": test.display,
+                "value": value,
+                "unit": test.unit,
+                "critical": critical,
+            }
+        )
+    return Scored(
+        "lab_result",
+        fields,
+        results,
+        patient_id,
+        collected.isoformat() if collected else None,
+        problems,
+    )

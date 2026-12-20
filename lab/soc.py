@@ -115,6 +115,8 @@ def report(state: dict) -> None:
         p = r["proposal"]
         what = f"{p.get('action')} {p.get('target')}" if isinstance(p, dict) else str(p)[:60]
         print(f"REJECTED   {what}: {'; '.join(r['reasons'])[:200]}")
+    for d in state.get("deferred") or []:
+        print(f"deferred   {d['action']} {d['target']}: {d['deferred']}")
     for a in state.get("actions") or []:
         extra = f" approval {a['approval_id']}" if a["status"] == "held" else ""
         err = f" ({a['error'][:120]})" if a.get("error") else ""

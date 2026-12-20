@@ -17,6 +17,15 @@ real Qwen 2.5 was talked by an injected note into proposing nothing against the 
 the baseline means such a run still contains the incident.) Blocking an address is never in the
 baseline: it always needs a SOC lead, so it comes only from the analyst.
 
+BUDGET PLAN (M4a): an incident may have at most PER_INCIDENT_ACTIONS containment actions, and
+automatic (tier 1) actions spend that budget at once, while a block waits for a SOC lead. In
+the lab on 2026-12-18 (scenario D-02) the analyst added a low-value decoy restriction that used
+the last unit, so the block the SOC lead would have approved could no longer run. plan() now
+ranks accepted responses by strength (block, then disabling a used credential, then
+restrictions, most sensitive first) and keeps only as many as the budget allows, so a block is
+always planned before a restriction can use its place. Responses left out are recorded as
+deferred, with the reason; they are not errors and do not by themselves need a person.
+
 The controller, not the model, chooses each action's expiry. The containment server then
 checks everything again on its own (defence in depth): this module stops bad proposals early
 and explains why; it is not the last line.
@@ -27,7 +36,7 @@ from __future__ import annotations
 from typing import Any
 
 from saw.soc_controller import Incident
-from saw.soc_safety import LAB_RESOURCES, implicated, labelled
+from saw.soc_safety import LAB_RESOURCES, PER_INCIDENT_ACTIONS, implicated, labelled
 
 # action -> (containment-server tool, argument that names the target, expiry chosen here)
 MENU: dict[str, tuple[str, str, int | None]] = {
@@ -155,3 +164,22 @@ def validate(raw: Any, incident: Incident) -> tuple[list[dict[str, Any]], list[d
             }
         )
     return accepted, rejected
+
+
+# Stronger responses first: what an action stops, not how cheap it is to run.
+STRENGTH = {"edge.block_address": 0, "honeytoken.disable": 1, "lab.restrict": 2}
+
+
+def _rank(a: dict[str, Any]) -> tuple[int, int]:
+    order = RESTRICT_ORDER.index(a["target"]) if a["target"] in RESTRICT_ORDER else 99
+    return STRENGTH.get(a["action"], 9), order
+
+
+def plan(
+    accepted: list[dict[str, Any]], budget: int = PER_INCIDENT_ACTIONS
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(kept, deferred): the strongest accepted responses that fit the incident's budget."""
+    ranked = sorted(accepted, key=_rank)  # stable: equal ranks keep the controller's order
+    kept, deferred = ranked[: max(budget, 0)], ranked[max(budget, 0) :]
+    reason = f"deferred: the incident's budget of {budget} action(s) is kept for stronger responses"
+    return kept, [{**a, "deferred": reason} for a in deferred]
