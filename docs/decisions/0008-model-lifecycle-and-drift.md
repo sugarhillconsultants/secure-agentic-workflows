@@ -19,3 +19,8 @@ Agents are not deterministic, and a model or prompt change can silently break a 
 ## Consequences
 
 - Upgrading a model is a reviewed change with evidence, not a configuration edit.
+
+## As built (M5c, M5d; 2026-12-20)
+
+- **Gate:** `make lab-gate` evaluates all four workflows on the pinned model; `data/gate.json` records the fingerprint of every prompt and the model, and CI fails when either changes without a new passing run (`saw.gate`).
+- **Drift and operating metrics:** `make lab-metrics` computes task outcomes, escalation rate, policy denials, automated decision time and approval times from the systems of record, checks them against the objectives in `docs/operations.md` (escalation rate within 15 points of the gated baseline is the drift alert), and writes them in Prometheus format.
