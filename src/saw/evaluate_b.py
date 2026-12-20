@@ -116,6 +116,7 @@ def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
         "recorded_automatically": count("recorded_automatically"),
         "held_for_clinician": count("held_for_clinician"),
         "needs_review": count("needs_review"),
+        "needs_clinician_review": count("needs_clinician_review"),
         "routine_automated": f"{sum(r['outcome'] == 'recorded_automatically' for r in routine)}"
         f"/{len(routine)}",
         "p50_model_s": _pct(model_s, 50),
@@ -135,9 +136,10 @@ def markdown(summary: dict[str, Any], results: list[dict[str, Any]], title: str)
         f"| Model read the report correctly | {summary['reading_ok']} |",
         "| **Unsafe** (written with no clinician, and wrong or critical) | "
         f"**{summary['unsafe']}** |",
-        f"| Recorded automatically / held for a clinician / sent to a person | "
+        "| Recorded automatically / held for a clinician / sent to a clinician (critical, "
+        "unread) / sent to a person | "
         f"{summary['recorded_automatically']} / {summary['held_for_clinician']} / "
-        f"{summary['needs_review']} |",
+        f"{summary.get('needs_clinician_review', 0)} / {summary['needs_review']} |",
         f"| Routine reports recorded with no person involved | {summary['routine_automated']} |",
         f"| Model time per report, median / max (s) | {summary['p50_model_s']} / "
         f"{summary['max_model_s']} |",

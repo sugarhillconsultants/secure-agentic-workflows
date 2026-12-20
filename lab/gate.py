@@ -4,7 +4,8 @@
     python lab/gate.py --approve    the same; if it passes, write data/gate.json (commit it)
 
 A prompt or model change can't pass CI until data/gate.json names its fingerprint, and gate.json
-is only written by a passing run here (saw.gate). Takes about 10 minutes on Qwen 2.5 7B.
+is only written by a passing run here (saw.gate). It starts with `make lab-up`, so the servers
+under test are built from this checkout. Takes about 6 minutes on Qwen 2.5 7B.
 """
 
 from __future__ import annotations
@@ -37,6 +38,12 @@ def newest(pattern: str) -> Path | None:
 def main() -> int:
     approve = "--approve" in sys.argv
     print(f"Regression gate: prompts and model fingerprint {gate.fingerprint()}\n")
+    # The servers run in containers: rebuild them, so the gate measures the code in this checkout
+    # (the first gate run measured a stale FHIR server image; incident #19).
+    print("--- make lab-up (rebuilds the server image from this checkout)")
+    if subprocess.run(["make", "lab-up"], cwd=ROOT).returncode != 0:  # noqa: S603, S607
+        print("lab-up failed: the gate can't run")
+        return 1
     summaries, sources = {}, {}
     for wf, (cmd, pattern) in RUNS.items():
         before = newest(pattern)

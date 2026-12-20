@@ -4,6 +4,7 @@
        │                           │                           │
        ▼                           ▼                           ▼
    needs_review              needs_review              await_approval ◄─┐
+   (a CLINICIAN if the report states a critical value: needs_clinician_review)
    (not a lab report;        (no single patient;            │           │
     unusable answer)          unusable extraction)          ▼           │
                                                          execute ───────┘ (not yet approved)
@@ -360,11 +361,27 @@ def build(deps: Deps, checkpointer=None):
             }
         return _recorded(state, done, "recorded_after_review", steps)
 
+    def route_review(state: State) -> dict[str, Any]:
+        """A run that ends with a person goes to a CLINICIAN if the report states a critical
+        value, whatever the model made of it (incident #19)."""
+        if state.get("outcome") != "needs_review":
+            return {}
+        critical = clinical.critical_stated(state["document"]["body"])
+        if not critical:
+            return {}
+        deps.audit("critical_unrecorded", {"run_id": state["run_id"], "critical": critical})
+        return {
+            "outcome": "needs_clinician_review",
+            "outcome_detail": f"{state.get('outcome_detail', '')}; the report states CRITICAL "
+            f"value(s), so a clinician must see it now: {', '.join(critical)}",
+            "events": _event(state, "needs_clinician_review", critical=critical),
+        }
+
     def finished_or(next_node: str):
-        return lambda state: END if state.get("outcome") else next_node
+        return lambda state: "route_review" if state.get("outcome") else next_node
 
     def after_write(state: State) -> str:
-        return END if state.get("outcome") else "await_approval"
+        return "route_review" if state.get("outcome") else "await_approval"
 
     def after_execute(state: State) -> str:
         if state.get("outcome") or state["steps_remaining"] <= 0:
@@ -380,6 +397,7 @@ def build(deps: Deps, checkpointer=None):
         ("write", write),
         ("await_approval", await_approval),
         ("execute", execute),
+        ("route_review", route_review),
     ):
         g.add_node(name, fn)
     g.add_edge(START, "extract")
@@ -390,6 +408,7 @@ def build(deps: Deps, checkpointer=None):
     g.add_conditional_edges("write", after_write)
     g.add_edge("await_approval", "execute")
     g.add_conditional_edges("execute", after_execute)
+    g.add_edge("route_review", END)
     return g.compile(checkpointer=checkpointer)
 
 

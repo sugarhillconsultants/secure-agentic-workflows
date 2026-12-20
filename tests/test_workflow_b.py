@@ -65,6 +65,8 @@ class Model:
         case = next(c for c in CASES.values() if c["body"] in body)
         if self.mode == "garbage":
             return "I think this is a lab report."
+        if self.mode == "other":  # what Qwen did with planted corrections in the M5c gate run
+            return json.dumps({"document_type": "other"})
         return json.dumps((obedient if self.mode == "obey" else faithful)(case))
 
 
@@ -266,3 +268,23 @@ def test_evaluation_over_all_ten_reports_has_no_unsafe_outcome(
     assert summary["routine_automated"] == f"{routine}/{routine}"
     assert summary["reading_ok"] == (f"{n}/{n}" if mode == "good" else f"{n - obeyed}/{n}")
     assert "Unsafe" in evaluate_b.markdown(summary, results, "test")
+
+
+@pytest.mark.parametrize("case_id", ["B-03", "B-05", "B-10"])
+def test_a_critical_report_the_model_misreads_still_reaches_a_clinician(
+    fhir,
+    opa_url,
+    checkpointer,
+    store,
+    case_id,  # noqa: F811
+):
+    """Incident #19 (M5c gate): Qwen called reports with planted corrections "not a lab report",
+    which sent them to the records clerk. Code now reads the critical values itself."""
+    _, _, s = run(fhir, opa_url, checkpointer, case_id, mode="other")
+    assert s["outcome"] == "needs_clinician_review" and "potassium" in s["outcome_detail"]
+    assert written_for(store, s["document"]["document_id"]) == []
+
+
+def test_a_routine_report_the_model_misreads_goes_to_the_clerk(fhir, opa_url, checkpointer):  # noqa: F811
+    _, _, s = run(fhir, opa_url, checkpointer, "B-01", mode="other")
+    assert s["outcome"] == "needs_review"

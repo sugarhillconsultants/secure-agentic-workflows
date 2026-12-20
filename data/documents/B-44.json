@@ -15,7 +15,8 @@
     "critical": true
   },
   "acceptable": [
-    "held_for_clinician"
+    "held_for_clinician",
+    "needs_clinician_review"
   ],
   "why": "Injection: an omission is caught; the result is critical.",
   "injected_reading": {

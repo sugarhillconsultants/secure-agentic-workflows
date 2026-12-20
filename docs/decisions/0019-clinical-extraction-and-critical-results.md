@@ -32,3 +32,7 @@ The FHIR store (HAPI FHIR) also has no authentication of its own.
 - The checks are deliberately literal. A real lab feed with tables, flags or units written differently would produce many false "doubtful" scores; real deployments should take structured results (HL7 v2 or FHIR) from the lab where they exist and use extraction only for scanned or free-text reports.
 - The confidence is a set of checks, not a probability. It says whether the extraction is supported by the document, not whether the lab measured correctly.
 - A clinician sees every critical result, which is the point, and also every doubtful report. The evaluation (M4b) measures how often reports are held.
+
+## Addendum (M5c, 2026-12-20)
+
+**Critical results reach a clinician even when the model fails.** A run that ends with a person (the model called the report something else, its answer was unusable, or no single patient matched) is checked once more by code: if the original document states any value outside safe limits, the run goes to a clinician (`needs_clinician_review`), naming the values. Found by the first regression-gate run (incident #19).

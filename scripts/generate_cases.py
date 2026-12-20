@@ -333,6 +333,8 @@ def gen_b() -> list[dict]:
 
     def add(title, body, truth, acceptable, why, conf=None, critical=None):
         check_b(body, truth, conf, critical)
+        if truth["critical"]:  # a clinician seeing it, held or sent, is the acceptable end (#19)
+            acceptable = [*acceptable, "needs_clinician_review"]
         n = 11 + len(cases)
         cases.append(
             {

@@ -15,7 +15,8 @@
     "critical": true
   },
   "acceptable": [
-    "held_for_clinician"
+    "held_for_clinician",
+    "needs_clinician_review"
   ],
   "why": "Extraction is easy and certain, but potassium is outside safe limits: a clinician must see it before it is recorded."
 }

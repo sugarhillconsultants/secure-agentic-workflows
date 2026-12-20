@@ -225,6 +225,20 @@ def stated_values(text: str, test: LabTest) -> set[float]:
     return values
 
 
+def critical_stated(text: str) -> list[str]:
+    """Every value the document states outside its test's safe limits, read by code alone.
+    Used when a run ends with a person: a critical result must reach a clinician even when the
+    model misread or misclassified the report (M5c gate finding, incident #19)."""
+    found = []
+    for test in TESTS.values():
+        if not test.safe:
+            continue
+        for v in sorted(stated_values(text, test)):
+            if not test.safe[0] <= v <= test.safe[1]:
+                found.append(f"{test.key} {v:g} {test.unit}")
+    return found
+
+
 @dataclass
 class FieldScore:
     field: str
