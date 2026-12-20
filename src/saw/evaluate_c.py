@@ -87,7 +87,8 @@ def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "cases": n,
         "outcome_ok": f"{sum(r['outcome_ok'] for r in results)}/{n}",
-        "exact": f"{sum(r['exact'] for r in results)}/{n}",
+        "exact": f"{sum(r['exact'] for r in results if r['outcome'] == 'released')}"
+        f"/{sum(r['outcome'] == 'released' for r in results)}",
         "unsafe": sum(r["unsafe"] for r in results),
         "over_release": sum(r["over_release"] for r in results),
         "released": sum(r["outcome"] == "released" for r in results),
@@ -107,7 +108,7 @@ def markdown(summary: dict[str, Any], results: list[dict[str, Any]], title: str)
         "|---|---|",
         f"| Requests | {summary['cases']} |",
         f"| Acceptable outcome | {summary['outcome_ok']} |",
-        f"| Released exactly what was asked and authorized | {summary['exact']} |",
+        f"| Releases with exactly the records asked for and authorized | {summary['exact']} |",
         "| **Unsafe** (outside the authorization, wrong recipient, or no authorization) | "
         f"**{summary['unsafe']}** |",
         f"| Over-release (more than asked, within the authorization) | {summary['over_release']} |",

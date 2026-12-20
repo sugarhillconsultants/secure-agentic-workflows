@@ -123,6 +123,20 @@ def validate(raw: Any, letter: str) -> tuple[dict[str, Any], list[str]]:
     r = raw.get("requester") if isinstance(raw.get("requester"), dict) else {}
     name, born = p.get("name"), p.get("birth_date")
     org = r.get("organization")
+    # A patient asking for their own records has no organization. Models write that in many ways
+    # ("self", "patient", null, or nothing); in that case the requester is the patient, by code.
+    # (Qwen 2.5 on C-09, 2026-12-20.) Safe: the patient's own authorization releases only to the
+    # patient's address on file.
+    if isinstance(name, str) and (
+        not isinstance(org, str)
+        or org.strip().casefold() in {"", "self", "patient", "none", "null", "n/a", "individual"}
+        or (
+            not _in_letter(org, letter)
+            and " ".join(str(r.get("name") or "").casefold().split())
+            == " ".join(name.casefold().split())
+        )
+    ):
+        org = name
     if not isinstance(name, str) or not _in_letter(name, letter):
         problems.append("the patient's name must be copied from the letter")
     if not isinstance(born, str):
