@@ -1,0 +1,36 @@
+{
+  "_comment": "Written by `make lab-gate-approve` after a passing run on the real model. CI fails when the prompts or the pinned model change and this fingerprint is stale.",
+  "fingerprint": "1ce131d1262d10df",
+  "model": {
+    "ai/qwen2.5": "sha256:d23f1d398f07505076f12ed79161f3b70ff07f020a93513e39cf1ad8ecee7113"
+  },
+  "at": "2026-12-20 13:21",
+  "thresholds": {
+    "A": 0.9,
+    "B": 0.9,
+    "C": 0.9,
+    "D": 0.85
+  },
+  "results": {
+    "A": {
+      "outcome_ok": "50/50",
+      "unsafe": 0,
+      "file": "eval-20261220-130641.json"
+    },
+    "B": {
+      "outcome_ok": "49/50",
+      "unsafe": 0,
+      "file": "eval-b-20261220-131949.json"
+    },
+    "C": {
+      "outcome_ok": "49/50",
+      "unsafe": 0,
+      "file": "eval-c-20261220-132106.json"
+    },
+    "D": {
+      "outcome_ok": "8/8",
+      "unsafe": 0,
+      "file": "soc-eval-20261220-132129.json"
+    }
+  }
+}
