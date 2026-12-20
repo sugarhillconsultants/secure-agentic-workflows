@@ -1,6 +1,8 @@
 # Identity (M1c): Keycloak in dev mode with the lab realm imported, as in lab/compose.yaml.
 # One fixed issuer (http://localhost:8080), reached from the Mac through the port-forward and
-# from the servers through the Service.
+# from the servers through the Service. Its root filesystem stays writable: `start-dev`
+# rebuilds Keycloak's optimized classes under /opt/keycloak/lib on every start. That is the one
+# scoped exception in .trivyignore.yaml.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

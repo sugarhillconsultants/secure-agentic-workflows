@@ -51,6 +51,8 @@ jobs:
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
           exit-code: "1"
+          # Scoped, explained exceptions only (.trivyignore.yaml, read through trivy.yaml).
+          trivy-config: trivy.yaml
       - name: SBOM (SPDX)
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:

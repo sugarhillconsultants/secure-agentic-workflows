@@ -1,0 +1,12 @@
+# Trivy exceptions: each one scoped to a path, with the reason. Read through trivy.yaml, so CI
+# (the trivy job) and `make scan` both use it. Keep this list short.
+misconfigurations:
+  - id: KSV-0014
+    paths:
+      - "k8s/saw/keycloak.yaml"
+    statement: >-
+      Keycloak in dev mode (start-dev, as in the local lab) rebuilds its optimized classes under
+      /opt/keycloak/lib on every start, so its root filesystem can't be read-only. A read-only
+      Keycloak needs a pre-built image started with --optimized: a production concern, out of
+      scope for the lab (ADR 0021). It still runs non-root, with no capabilities, no privilege
+      escalation and RuntimeDefault seccomp.

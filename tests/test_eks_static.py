@@ -117,6 +117,33 @@ def test_servers_are_hardened_as_in_compose():
             assert "memory" in c["resources"]["limits"]
 
 
+# Keycloak's dev mode rewrites its own classes at start (.trivyignore.yaml, ADR 0021).
+WRITABLE_ROOT = {"keycloak"}
+
+
+def test_every_pod_meets_the_restricted_profile():
+    ns = yaml.safe_load((K8S / "namespace.yaml").read_text())
+    assert ns["metadata"]["labels"]["pod-security.kubernetes.io/enforce"] == "restricted"
+    for name, d in DEPLOYS.items():
+        pod = d["spec"]["template"]["spec"]
+        assert pod["securityContext"]["runAsNonRoot"] is True, name
+        assert pod["securityContext"]["seccompProfile"] == {"type": "RuntimeDefault"}, name
+        for c in pod["containers"]:
+            sc = c["securityContext"]
+            assert sc["allowPrivilegeEscalation"] is False, name
+            assert sc["capabilities"]["drop"] == ["ALL"], name
+            assert bool(sc.get("readOnlyRootFilesystem")) is (name not in WRITABLE_ROOT), name
+
+
+def test_the_only_trivy_exception_is_keycloaks_writable_root():
+    ignores = yaml.safe_load((ROOT / ".trivyignore.yaml").read_text())
+    assert set(ignores) == {"misconfigurations"}
+    (only,) = ignores["misconfigurations"]
+    assert only["id"] == "KSV-0014" and only["paths"] == ["k8s/saw/keycloak.yaml"]
+    assert only["statement"].strip()
+    assert yaml.safe_load((ROOT / "trivy.yaml").read_text())["ignorefile"] == ".trivyignore.yaml"
+
+
 def test_no_pod_gets_a_service_account_token():
     for name, d in DEPLOYS.items():
         assert d["spec"]["template"]["spec"]["automountServiceAccountToken"] is False, name

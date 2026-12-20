@@ -143,6 +143,15 @@ def test_mcp_servers_are_hardened_containers():
         assert "mem_limit" in svc
 
 
+def test_postgres_and_fhir_store_run_non_root_with_read_only_roots():
+    for name, uid in (("postgres", "70:70"), ("fhir", "65532:65532")):
+        svc = COMPOSE["services"][name]
+        assert svc["user"] == uid
+        assert svc["read_only"] is True
+        assert svc["cap_drop"] == ["ALL"]
+        assert "no-new-privileges:true" in svc["security_opt"]
+
+
 def test_mcp_servers_verify_tokens_against_one_fixed_issuer():
     for name in MCP_SERVICES:
         env = COMPOSE["services"][name]["environment"]

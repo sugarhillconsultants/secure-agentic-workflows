@@ -3,7 +3,7 @@ kind: Namespace
 metadata:
   name: saw
   labels:
-    # The lab's pods all meet the restricted profile except Postgres, whose entrypoint starts
-    # as root to hand its data directory to the postgres user (as in lab/compose.yaml).
-    pod-security.kubernetes.io/enforce: baseline
+    # Every pod in the lab meets the restricted Pod Security profile: non-root, no
+    # capabilities, no privilege escalation, RuntimeDefault seccomp.
+    pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/warn: restricted

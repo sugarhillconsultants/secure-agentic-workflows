@@ -1,0 +1,2 @@
+# Trivy settings shared by CI and `make scan`.
+ignorefile: .trivyignore.yaml

@@ -17,6 +17,10 @@ spec:
     spec:
       automountServiceAccountToken: false
       securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: fhir
@@ -30,11 +34,19 @@ spec:
             periodSeconds: 10
             failureThreshold: 30
           securityContext:
+            readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           resources:
             requests: {cpu: 250m, memory: 1280Mi}
             limits: {memory: 2Gi}
+          # HAPI writes only its H2 database (./target under /app) and temporary files.
+          volumeMounts:
+            - {name: target, mountPath: /app/target}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: target, emptyDir: {sizeLimit: 1Gi}}
+        - {name: tmp, emptyDir: {sizeLimit: 256Mi}}
 ---
 apiVersion: v1
 kind: Service

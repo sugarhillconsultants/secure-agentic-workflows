@@ -15,6 +15,13 @@ services:
     # Host port 15432, not 5432: the developer's own Postgres often holds 5432 (incident #5).
     ports: ["127.0.0.1:${LAB_POSTGRES_PORT:-15432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
+    # M5e: runs as the image's postgres user (70) with a read-only root filesystem. The data
+    # volume is already the postgres user's (the entrypoint handed it over when it was created).
+    user: "70:70"
+    read_only: true
+    tmpfs: [/var/run/postgresql, /tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U saw -d saw"]
       interval: 5s
@@ -149,6 +156,11 @@ services:
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx1g"
     networks: [clinical]
+    # M5e: read-only root filesystem; HAPI writes only its H2 database (./target under /app)
+    # and temporary files. Both are tmpfs: the lab's synthetic patients are re-seeded on start.
+    user: "65532:65532"
+    read_only: true
+    tmpfs: [/tmp, /app/target]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 2g

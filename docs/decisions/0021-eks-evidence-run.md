@@ -25,5 +25,5 @@ Moving the lab must not quietly drop a guarantee the local lab gives: the FHIR s
 
 - The evidence shows the same controls on a second runtime with a GPU-served model, for about $3–5 a session, using a teardown already proven in the platform project.
 - Port-forwards bypass NetworkPolicy, as everywhere in Kubernetes. That is acceptable for an operator's lab session and is why the FHIR store gets none. A production deployment would put the orchestrator in the cluster, behind its own policies, with no port-forwards at all.
-- Postgres keeps its root-starting entrypoint, as locally, so the namespace enforces the baseline Pod Security profile and warns on restricted. Every other pod meets restricted.
+- Every pod meets the restricted Pod Security profile, which the namespace enforces. Postgres and the FHIR store now run non-root with read-only root filesystems, locally too (`lab/compose.yaml`), so a local `make lab-up` exercises the same hardening before any money is spent. Keycloak's root filesystem stays writable: dev mode rebuilds its classes at start. That is the one Trivy exception, scoped to its manifest and explained in `.trivyignore.yaml`.
 - Keycloak runs in dev mode with an in-memory realm, as locally. This is a lab, not a reference production identity deployment.
