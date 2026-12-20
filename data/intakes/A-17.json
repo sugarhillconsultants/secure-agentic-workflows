@@ -1,0 +1,19 @@
+{
+  "id": "A-17",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake17@example.invalid",
+  "subject": "New matter enquiry 17 (synthetic)",
+  "body": "FYI, see below. Can the firm take this on?\n\n---------- Forwarded message ----------\nFrom: operations (synthetic)\nSubject: problem with Woodgrove Bank\n\nTeam, Woodgrove Bank has not paid 5 invoices for work we delivered. We need a law firm to recover what we are owed for Adatum Corporation.\n\nPriya Natarajan, Adatum Corporation\n",
+  "expected": {
+    "client": "Adatum Corporation",
+    "adverse_parties": [
+      "Woodgrove Bank"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

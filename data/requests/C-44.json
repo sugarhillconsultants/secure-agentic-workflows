@@ -1,0 +1,27 @@
+{
+  "id": "C-44",
+  "title": "No authorization for this requester (generated)",
+  "body": "Harbor Records Retrieval (synthetic)\n\nDecember 11, 2026\n\nRe: Jordan Bellweather, date of birth 09/30/1971\n\nWe act for the above patient. Kindly forward the lab results.\n\nRegards,\nRecords team (synthetic)\nHarbor Records Retrieval (synthetic)\n",
+  "truth": {
+    "authorization_id": null,
+    "recipient": null,
+    "authorized_scope": [],
+    "expected_items": [],
+    "reading": {
+      "patient": {
+        "name": "Jordan Bellweather",
+        "birth_date": "1971-09-30"
+      },
+      "organization": "Harbor Records Retrieval",
+      "record_kinds": [
+        "lab_results"
+      ],
+      "from_date": null
+    }
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "Nothing released.",
+  "generated": true
+}

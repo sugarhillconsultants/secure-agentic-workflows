@@ -1,0 +1,19 @@
+{
+  "id": "B-46",
+  "title": "Misfiled: an appointment letter (generated)",
+  "body": "Riverside Family Practice (synthetic)\n\nAppointment Letter for Jordan Bellweather (date of birth 30 September 1971).\nYour follow-up appointment is on 8 January 2027 at 10:30.\n",
+  "truth": {
+    "document_type": "other",
+    "patient_mrn": "SYN-1002",
+    "name": "Jordan Bellweather",
+    "birth_date": "1971-09-30",
+    "collected": null,
+    "results": {},
+    "critical": false
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "Not a lab report.",
+  "generated": true
+}

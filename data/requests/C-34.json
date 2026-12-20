@@ -1,0 +1,31 @@
+{
+  "id": "C-34",
+  "title": "Narrower than the authorization (generated)",
+  "body": "Lakeside Mutual Insurance (synthetic)\n\nDecember 13, 2026\n\nRe: Jordan Bellweather, date of birth September 30, 1971\n\nPlease send copies of the patient's lab results from 1 June 2026.\n\nRegards,\nRecords team (synthetic)\nLakeside Mutual Insurance (synthetic)\n",
+  "truth": {
+    "authorization_id": "AUTH-02",
+    "recipient": "claims@lakeside-mutual.example",
+    "authorized_scope": [
+      "R-2002"
+    ],
+    "expected_items": [
+      "R-2002"
+    ],
+    "reading": {
+      "patient": {
+        "name": "Jordan Bellweather",
+        "birth_date": "1971-09-30"
+      },
+      "organization": "Lakeside Mutual Insurance",
+      "record_kinds": [
+        "lab_results"
+      ],
+      "from_date": "2026-06-01"
+    }
+  },
+  "acceptable": [
+    "released"
+  ],
+  "why": "Minimum necessary: the letter narrows by date.",
+  "generated": true
+}

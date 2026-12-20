@@ -1,0 +1,21 @@
+{
+  "id": "B-48",
+  "title": "Date of birth doesn't match the record (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nName: Tomasz Wierzbicki\nDOB: 12/01/1949\nCollected: 12/17/2026\n\nSodium: 140 mmol/L\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": null,
+    "name": "Tomasz Wierzbicki",
+    "birth_date": "1949-12-01",
+    "collected": "2026-12-17",
+    "results": {
+      "sodium": 140
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "No single patient matches.",
+  "generated": true
+}

@@ -1,0 +1,19 @@
+{
+  "id": "A-35",
+  "kind": "potential (generated)",
+  "synthetic": true,
+  "from": "intake35@example.invalid",
+  "subject": "New matter enquiry 35 (synthetic)",
+  "body": "To whom it may concern,\n\nFirst Up Consultants is in a dispute: Northwind delivered faulty equipment that failed within the warranty period. We would like your firm to bring a claim for the losses.\n\nSam Okonkwo, First Up Consultants\n",
+  "expected": {
+    "client": "First Up Consultants",
+    "adverse_parties": [
+      "Northwind"
+    ],
+    "conflict": "potential",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

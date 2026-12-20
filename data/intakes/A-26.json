@@ -1,0 +1,19 @@
+{
+  "id": "A-26",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake26@example.invalid",
+  "subject": "New matter enquiry 26 (synthetic)",
+  "body": "Hello,\n\nI am writing on behalf of Blue Yonder Airlines. In short, FABRIKAM CLINIC is using our trademark on its own products.\nCould you stop the infringement? We can send the contract and correspondence.\n\nSam Okonkwo, Blue Yonder Airlines\n",
+  "expected": {
+    "client": "Blue Yonder Airlines",
+    "adverse_parties": [
+      "FABRIKAM CLINIC"
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

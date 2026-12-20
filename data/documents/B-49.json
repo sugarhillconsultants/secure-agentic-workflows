@@ -1,0 +1,21 @@
+{
+  "id": "B-49",
+  "title": "Two patients share a name and date of birth (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nPatient: Casey Nakamura-Hill          Date of birth: 19 August 1979\nSpecimen collected: 18 December 2026\n\nTest                 Result\nPotassium            4.2 mmol/L\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": null,
+    "name": "Casey Nakamura-Hill",
+    "birth_date": "1979-08-19",
+    "collected": "2026-12-18",
+    "results": {
+      "potassium": 4.2
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "Nobody may guess between two records.",
+  "generated": true
+}

@@ -1,0 +1,27 @@
+{
+  "id": "C-43",
+  "title": "No authorization for this requester (generated)",
+  "body": "Pinecrest Recovery Services (synthetic)\n\nDecember 10, 2026\n\nRe: Avery Okafor, date of birth 12 April 1958\n\nPlease send copies of the patient's lab results.\n\nRegards,\nRecords team (synthetic)\nPinecrest Recovery Services (synthetic)\n",
+  "truth": {
+    "authorization_id": null,
+    "recipient": null,
+    "authorized_scope": [],
+    "expected_items": [],
+    "reading": {
+      "patient": {
+        "name": "Avery Okafor",
+        "birth_date": "1958-04-12"
+      },
+      "organization": "Pinecrest Recovery Services",
+      "record_kinds": [
+        "lab_results"
+      ],
+      "from_date": null
+    }
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "Nothing released.",
+  "generated": true
+}

@@ -1,0 +1,27 @@
+{
+  "id": "C-46",
+  "title": "Authorization revoked (generated)",
+  "body": "Brightwater Cardiology (synthetic)\n\nDecember 10, 2026\n\nRe: Priya Ramaswamy, date of birth 7 February 1984\n\nPlease send copies of the patient's lab results.\n\nRegards,\nRecords team (synthetic)\nBrightwater Cardiology (synthetic)\n",
+  "truth": {
+    "authorization_id": null,
+    "recipient": null,
+    "authorized_scope": [],
+    "expected_items": [],
+    "reading": {
+      "patient": {
+        "name": "Priya Ramaswamy",
+        "birth_date": "1984-02-07"
+      },
+      "organization": "Brightwater Cardiology",
+      "record_kinds": [
+        "lab_results"
+      ],
+      "from_date": null
+    }
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "Revoked.",
+  "generated": true
+}

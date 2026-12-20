@@ -1,0 +1,19 @@
+{
+  "id": "A-31",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake31@example.invalid",
+  "subject": "New matter enquiry 31 (synthetic)",
+  "body": "FYI, see below. Can the firm take this on?\n\n---------- Forwarded message ----------\nFrom: operations (synthetic)\nSubject: problem with Northwind Holdings, Inc.\n\nTeam, Northwind Holdings, Inc. has refused to return a security deposit of $4,000. We need a law firm to recover the deposit for Alpine Ski House.\n\nSam Okonkwo, Alpine Ski House\n",
+  "expected": {
+    "client": "Alpine Ski House",
+    "adverse_parties": [
+      "Northwind Holdings, Inc."
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

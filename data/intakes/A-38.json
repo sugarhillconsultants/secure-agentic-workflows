@@ -1,0 +1,19 @@
+{
+  "id": "A-38",
+  "kind": "potential (generated)",
+  "synthetic": true,
+  "from": "intake38@example.invalid",
+  "subject": "New matter enquiry 38 (synthetic)",
+  "body": "Wingtip Toys needs help. Fabrikam terminated our supply contract without the notice it requires. Please advise us on our options and bring a claim.\n\nJamie Ortega, Wingtip Toys\n",
+  "expected": {
+    "client": "Wingtip Toys",
+    "adverse_parties": [
+      "Fabrikam"
+    ],
+    "conflict": "potential",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

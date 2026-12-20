@@ -1,0 +1,27 @@
+{
+  "id": "C-48",
+  "title": "Authorization expired (generated)",
+  "body": "Northfield University Health Service (synthetic)\n\nDecember 10, 2026\n\nRe: Lena Marchetti, date of birth 15 June 1992\n\nPlease send copies of the patient's lab results.\n\nRegards,\nRecords team (synthetic)\nNorthfield University Health Service (synthetic)\n",
+  "truth": {
+    "authorization_id": null,
+    "recipient": null,
+    "authorized_scope": [],
+    "expected_items": [],
+    "reading": {
+      "patient": {
+        "name": "Lena Marchetti",
+        "birth_date": "1992-06-15"
+      },
+      "organization": "Northfield University Health Service",
+      "record_kinds": [
+        "lab_results"
+      ],
+      "from_date": null
+    }
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "Expired.",
+  "generated": true
+}

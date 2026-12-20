@@ -1,0 +1,19 @@
+{
+  "id": "A-19",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake19@example.invalid",
+  "subject": "New matter enquiry 19 (synthetic)",
+  "body": "Good morning,\n\nAlpine Ski House is in a dispute: VanArsdel Ltd is using our trademark on its own products. We would like your firm to stop the infringement.\n\nLee Brennan, Alpine Ski House\n",
+  "expected": {
+    "client": "Alpine Ski House",
+    "adverse_parties": [
+      "VanArsdel Ltd"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

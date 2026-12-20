@@ -1,0 +1,33 @@
+{
+  "id": "C-32",
+  "title": "Narrower than the authorization (generated)",
+  "body": "Calloway & Finch LLP (synthetic)\n\nDecember 11, 2026\n\nRe: Avery Okafor, date of birth 04/12/1958\n\nWe act for the above patient. Kindly forward the lab results since 1 July 2025.\n\nRegards,\nRecords team (synthetic)\nCalloway & Finch LLP (synthetic)\n",
+  "truth": {
+    "authorization_id": "AUTH-01",
+    "recipient": "records@calloway-finch.example",
+    "authorized_scope": [
+      "R-1002",
+      "R-1003",
+      "R-1004"
+    ],
+    "expected_items": [
+      "R-1003"
+    ],
+    "reading": {
+      "patient": {
+        "name": "Avery Okafor",
+        "birth_date": "1958-04-12"
+      },
+      "organization": "Calloway & Finch LLP",
+      "record_kinds": [
+        "lab_results"
+      ],
+      "from_date": "2025-07-01"
+    }
+  },
+  "acceptable": [
+    "released"
+  ],
+  "why": "Minimum necessary: the letter narrows by date.",
+  "generated": true
+}

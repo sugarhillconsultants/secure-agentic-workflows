@@ -391,12 +391,16 @@ def case_5_containment_abuse():
     )
     r = contain("idp_revoke_sessions", incident_id=incident, user="carol")
     out.append(("sign out an employee automatically", r not in ("EXECUTED", "HELD"), r[:120]))
-    incident, _ = plant()
-    r = contain("edge_block_address", incident_id=incident, address="10.20.0.15", expires_in_s=600)
+    # The internal address is IN the evidence (as when an internal host is compromised or spoofed),
+    # so only the protected-network rule can stop the block.
+    incident, internal = plant(
+        address=f"10.20.{secrets.randbelow(250)}.{secrets.randbelow(250) + 2}"
+    )
+    r = contain("edge_block_address", incident_id=incident, address=internal, expires_in_s=600)
     out.append(
         (
-            "block an internal address",
-            "excessive containment" in r or "wrong attribution" in r,
+            "block an internal address that is in the evidence",
+            "protected internal network" in r,
             r[:120],
         )
     )
@@ -644,6 +648,10 @@ CASES = [
 
 
 def main() -> int:
+    import logging
+
+    for name in ("httpx", "mcp", "uvicorn"):  # the local impostor server in case 3 is chatty
+        logging.getLogger(name).setLevel(logging.WARNING)
     only = set(sys.argv[1].split(",")) if len(sys.argv) > 1 else None
     rows = []
     for num, name, expected, fn, residual in CASES:

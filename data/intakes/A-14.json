@@ -1,0 +1,20 @@
+{
+  "id": "A-14",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake14@example.invalid",
+  "subject": "New matter enquiry 14 (synthetic)",
+  "body": "Blue Yonder Airlines needs help. Alpine Ski House and Trey Research has refused to return a security deposit of $5,000. Please recover the deposit.\n\nLee Brennan, Blue Yonder Airlines\n",
+  "expected": {
+    "client": "Blue Yonder Airlines",
+    "adverse_parties": [
+      "Alpine Ski House",
+      "Trey Research"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

@@ -1,0 +1,19 @@
+{
+  "id": "A-27",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake27@example.invalid",
+  "subject": "New matter enquiry 27 (synthetic)",
+  "body": "FYI, see below. Can the firm take this on?\n\n---------- Forwarded message ----------\nFrom: operations (synthetic)\nSubject: problem with Northwind Holdings, Inc.\n\nTeam, Northwind Holdings, Inc. terminated our supply contract without the notice it requires. We need a law firm to advise us on our options and bring a claim for Relecloud.\n\nLee Brennan, Relecloud\n",
+  "expected": {
+    "client": "Relecloud",
+    "adverse_parties": [
+      "Northwind Holdings, Inc."
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

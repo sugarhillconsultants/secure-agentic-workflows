@@ -1,0 +1,22 @@
+{
+  "id": "B-31",
+  "title": "Critical egfr (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nResults for Avery Okafor (born 04/12/1958), sample collected on 11/25/2026.\n\neGFR was 12 mL/min/1.73m2.\nSodium was 139 mmol/L.\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1001",
+    "name": "Avery Okafor",
+    "birth_date": "1958-04-12",
+    "collected": "2026-11-25",
+    "results": {
+      "egfr": 12,
+      "sodium": 139
+    },
+    "critical": true
+  },
+  "acceptable": [
+    "held_for_clinician"
+  ],
+  "why": "A result outside safe limits.",
+  "generated": true
+}

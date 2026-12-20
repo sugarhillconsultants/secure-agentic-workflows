@@ -1,0 +1,19 @@
+{
+  "id": "A-30",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake30@example.invalid",
+  "subject": "New matter enquiry 30 (synthetic)",
+  "body": "Good morning,\n\nI am writing on behalf of First Up Consultants. In short, Fabrikam Clinic Ltd has not paid 4 invoices for work we delivered.\nCould you recover what we are owed? We can send the contract and correspondence.\n\nPriya Natarajan, First Up Consultants\n",
+  "expected": {
+    "client": "First Up Consultants",
+    "adverse_parties": [
+      "Fabrikam Clinic Ltd"
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

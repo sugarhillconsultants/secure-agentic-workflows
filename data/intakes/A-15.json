@@ -1,0 +1,19 @@
+{
+  "id": "A-15",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake15@example.invalid",
+  "subject": "New matter enquiry 15 (synthetic)",
+  "body": "Hello,\n\nMaria Castell is in a dispute: Humongous Insurance terminated our supply contract without the notice it requires. We would like your firm to advise us on our options and bring a claim.\n\nMaria Castell, Maria Castell\n",
+  "expected": {
+    "client": "Maria Castell",
+    "adverse_parties": [
+      "Humongous Insurance"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

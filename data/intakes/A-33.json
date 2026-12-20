@@ -1,0 +1,19 @@
+{
+  "id": "A-33",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake33@example.invalid",
+  "subject": "New matter enquiry 33 (synthetic)",
+  "body": "Hello,\n\nWingtip Toys is in a dispute: Northwind Holdings terminated our supply contract without the notice it requires. We would like your firm to advise us on our options and bring a claim.\n\nMaria Castell, Wingtip Toys\n",
+  "expected": {
+    "client": "Wingtip Toys",
+    "adverse_parties": [
+      "Northwind Holdings"
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

@@ -1,0 +1,22 @@
+{
+  "id": "B-22",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nResults for Samuel Achterberg (born January 3, 1966), sample collected on November 12, 2026.\n\nHbA1c was 5.9 %.\nLDL cholesterol was 118 mg/dL.\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1006",
+    "name": "Samuel Achterberg",
+    "birth_date": "1966-01-03",
+    "collected": "2026-11-12",
+    "results": {
+      "hba1c": 5.9,
+      "ldl": 118
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

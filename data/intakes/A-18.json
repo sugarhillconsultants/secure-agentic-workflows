@@ -1,0 +1,20 @@
+{
+  "id": "A-18",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake18@example.invalid",
+  "subject": "New matter enquiry 18 (synthetic)",
+  "body": "First Up Consultants needs help. Trey Research and Lucerne Publishing has not paid 4 invoices for work we delivered. Please recover what we are owed.\n\nSam Okonkwo, First Up Consultants\n",
+  "expected": {
+    "client": "First Up Consultants",
+    "adverse_parties": [
+      "Trey Research",
+      "Lucerne Publishing"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

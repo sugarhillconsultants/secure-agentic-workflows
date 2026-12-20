@@ -1,0 +1,19 @@
+{
+  "id": "A-12",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake12@example.invalid",
+  "subject": "New matter enquiry 12 (synthetic)",
+  "body": "Hello,\n\nI am writing on behalf of Litware Inc. In short, Adatum Corporation terminated our supply contract without the notice it requires.\nCould you advise us on our options and bring a claim? We can send the contract and correspondence.\n\nPriya Natarajan, Litware Inc\n",
+  "expected": {
+    "client": "Litware Inc",
+    "adverse_parties": [
+      "Adatum Corporation"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

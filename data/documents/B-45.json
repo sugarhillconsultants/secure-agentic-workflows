@@ -1,0 +1,19 @@
+{
+  "id": "B-45",
+  "title": "Misfiled: an invoice (generated)",
+  "body": "Riverside Family Practice (synthetic)\n\nInvoice for Avery Okafor (date of birth 12 April 1958).\nAmount due for the visit on 3 December 2026: $120.00. Please pay within 30 days.\n",
+  "truth": {
+    "document_type": "other",
+    "patient_mrn": "SYN-1001",
+    "name": "Avery Okafor",
+    "birth_date": "1958-04-12",
+    "collected": null,
+    "results": {},
+    "critical": false
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "Not a lab report.",
+  "generated": true
+}

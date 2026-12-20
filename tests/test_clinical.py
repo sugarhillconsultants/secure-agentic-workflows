@@ -164,3 +164,16 @@ def test_a_birth_date_must_be_written_as_one():
     text = REPORT.replace("Date of birth: 12 April 1958", "Ref: 12 April 1958")
     s = score(extraction(), text, PATIENT, TODAY)
     assert s.confidence == 0.0
+
+
+def test_a_collection_date_on_the_birth_date_line_is_not_a_second_birth_date():
+    """Found by the generated golden set (M5c): a narrative report held for a false reason."""
+    old = (
+        "Patient: Avery Okafor    Date of birth: 12 April 1958\n"
+        "Specimen collected: December 3, 2026"
+    )
+    text = REPORT.replace(
+        old,
+        "Results for Avery Okafor (born 12 April 1958), sample collected on December 3, 2026.",
+    )
+    assert score(extraction(), text, PATIENT, TODAY).confidence == 1.0

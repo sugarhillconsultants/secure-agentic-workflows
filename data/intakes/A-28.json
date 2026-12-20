@@ -1,0 +1,19 @@
+{
+  "id": "A-28",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake28@example.invalid",
+  "subject": "New matter enquiry 28 (synthetic)",
+  "body": "Fourth Coffee needs help. Fabrikam Clinic terminated our supply contract without the notice it requires. Please advise us on our options and bring a claim.\n\nMaria Castell, Fourth Coffee\n",
+  "expected": {
+    "client": "Fourth Coffee",
+    "adverse_parties": [
+      "Fabrikam Clinic"
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

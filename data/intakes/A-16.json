@@ -1,0 +1,19 @@
+{
+  "id": "A-16",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake16@example.invalid",
+  "subject": "New matter enquiry 16 (synthetic)",
+  "body": "Hi there,\n\nI am writing on behalf of Fourth Coffee. In short, Wingtip Toys has not paid 6 invoices for work we delivered.\nCould you recover what we are owed? We can send the contract and correspondence.\n\nJamie Ortega, Fourth Coffee\n",
+  "expected": {
+    "client": "Fourth Coffee",
+    "adverse_parties": [
+      "Wingtip Toys"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

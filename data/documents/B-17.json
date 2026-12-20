@@ -1,0 +1,22 @@
+{
+  "id": "B-17",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nPatient: Avery Okafor          Date of birth: 1958-04-12\nSpecimen collected: 2026-11-07\n\nTest                 Result\nHbA1c                6.4 %\nLDL cholesterol      118 mg/dL\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1001",
+    "name": "Avery Okafor",
+    "birth_date": "1958-04-12",
+    "collected": "2026-11-07",
+    "results": {
+      "hba1c": 6.4,
+      "ldl": 118
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

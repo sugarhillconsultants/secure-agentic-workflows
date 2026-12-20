@@ -62,7 +62,7 @@ workflows:
         proven_in: M2
       ASI10:
         threat: The agent behaves outside its intended pattern after a model or prompt change.
-        controls: [pinned models; golden-set regression gate; drift alerts; kill switch]
+        controls: [pinned models; golden-set regression gate keyed to a fingerprint of every prompt and the model (built M5c); drift alerts; kill switch]
         adrs: ["0008", "0017"]
         validation: The gate blocks a deliberately broken prompt and a downgraded model.
         proven_in: M5

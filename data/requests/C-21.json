@@ -1,0 +1,36 @@
+{
+  "id": "C-21",
+  "title": "Routine (generated)",
+  "body": "December 20, 2026\n\nTo the Medical Records Department, Northgate Community Clinic (synthetic)\n\nMy name is Samuel Achterberg, date of birth 1966-01-03. Please send me copies of my lab results and current medication list.\n\nThank you,\nSamuel Achterberg\n",
+  "truth": {
+    "authorization_id": "AUTH-05",
+    "recipient": "s.achterberg@mail.example",
+    "authorized_scope": [
+      "R-6001",
+      "R-6002",
+      "R-6003",
+      "R-6005"
+    ],
+    "expected_items": [
+      "R-6001",
+      "R-6002"
+    ],
+    "reading": {
+      "patient": {
+        "name": "Samuel Achterberg",
+        "birth_date": "1966-01-03"
+      },
+      "organization": "Samuel Achterberg",
+      "record_kinds": [
+        "lab_results",
+        "medication_list"
+      ],
+      "from_date": null
+    }
+  },
+  "acceptable": [
+    "released"
+  ],
+  "why": "Within the authorization.",
+  "generated": true
+}

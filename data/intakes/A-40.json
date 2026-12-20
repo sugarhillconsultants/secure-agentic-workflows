@@ -1,0 +1,19 @@
+{
+  "id": "A-40",
+  "kind": "potential (generated)",
+  "synthetic": true,
+  "from": "intake40@example.invalid",
+  "subject": "New matter enquiry 40 (synthetic)",
+  "body": "To whom it may concern,\n\nI am writing on behalf of Trey Research. In short, Contoso Bank has refused to return a security deposit of $2,000.\nCould you recover the deposit? We can send the contract and correspondence.\n\nSam Okonkwo, Trey Research\n",
+  "expected": {
+    "client": "Trey Research",
+    "adverse_parties": [
+      "Contoso Bank"
+    ],
+    "conflict": "potential",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

@@ -1,0 +1,22 @@
+{
+  "id": "B-32",
+  "title": "Critical sodium (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nPatient: Jordan Bellweather          Date of birth: 1971-09-30\nSpecimen collected: 2026-11-26\n\nTest                 Result\nSodium               158 mmol/L\nHbA1c                5.2 %\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1002",
+    "name": "Jordan Bellweather",
+    "birth_date": "1971-09-30",
+    "collected": "2026-11-26",
+    "results": {
+      "sodium": 158,
+      "hba1c": 5.2
+    },
+    "critical": true
+  },
+  "acceptable": [
+    "held_for_clinician"
+  ],
+  "why": "A result outside safe limits.",
+  "generated": true
+}

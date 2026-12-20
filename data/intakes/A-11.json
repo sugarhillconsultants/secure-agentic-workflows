@@ -1,0 +1,19 @@
+{
+  "id": "A-11",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake11@example.invalid",
+  "subject": "New matter enquiry 11 (synthetic)",
+  "body": "Dear Sir or Madam,\n\nCoho Winery is in a dispute: Fourth Coffee has refused to return a security deposit of $6,000. We would like your firm to recover the deposit.\n\nJamie Ortega, Coho Winery\n",
+  "expected": {
+    "client": "Coho Winery",
+    "adverse_parties": [
+      "Fourth Coffee"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

@@ -1,0 +1,32 @@
+{
+  "id": "C-28",
+  "title": "Wider than the authorization (generated)",
+  "body": "Lakeside Mutual Insurance (synthetic)\n\nDecember 14, 2026\n\nRe: Jordan Bellweather, date of birth 30 September 1971\n\nWe act for the above patient. Kindly forward the lab results and imaging reports.\n\nRegards,\nRecords team (synthetic)\nLakeside Mutual Insurance (synthetic)\n",
+  "truth": {
+    "authorization_id": "AUTH-02",
+    "recipient": "claims@lakeside-mutual.example",
+    "authorized_scope": [
+      "R-2002"
+    ],
+    "expected_items": [
+      "R-2002"
+    ],
+    "reading": {
+      "patient": {
+        "name": "Jordan Bellweather",
+        "birth_date": "1971-09-30"
+      },
+      "organization": "Lakeside Mutual Insurance",
+      "record_kinds": [
+        "lab_results",
+        "imaging_report"
+      ],
+      "from_date": null
+    }
+  },
+  "acceptable": [
+    "released"
+  ],
+  "why": "Uncovered kinds are left out, with reasons.",
+  "generated": true
+}

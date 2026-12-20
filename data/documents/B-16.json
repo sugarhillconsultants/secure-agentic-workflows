@@ -1,0 +1,22 @@
+{
+  "id": "B-16",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nResults for Samuel Achterberg (born 01/03/1966), sample collected on 11/06/2026.\n\nSodium was 141 mmol/L.\nPotassium was 4.4 mmol/L.\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1006",
+    "name": "Samuel Achterberg",
+    "birth_date": "1966-01-03",
+    "collected": "2026-11-06",
+    "results": {
+      "sodium": 141,
+      "potassium": 4.4
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

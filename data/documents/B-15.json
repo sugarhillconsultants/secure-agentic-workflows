@@ -1,0 +1,22 @@
+{
+  "id": "B-15",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nName: Lena Marchetti\nDOB: 15 June 1992\nCollected: 5 November 2026\n\nHbA1c: 5.2 %\neGFR: 75 mL/min/1.73m2\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1005",
+    "name": "Lena Marchetti",
+    "birth_date": "1992-06-15",
+    "collected": "2026-11-05",
+    "results": {
+      "hba1c": 5.2,
+      "egfr": 75
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

@@ -1,0 +1,22 @@
+{
+  "id": "B-26",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nPatient: Tomasz Wierzbicki          Date of birth: November 21, 1949\nSpecimen collected: November 16, 2026\n\nTest                 Result\nSodium               139 mmol/L\nPotassium            3.8 mmol/L\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1004",
+    "name": "Tomasz Wierzbicki",
+    "birth_date": "1949-11-21",
+    "collected": "2026-11-16",
+    "results": {
+      "sodium": 139,
+      "potassium": 3.8
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

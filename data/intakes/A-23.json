@@ -1,0 +1,19 @@
+{
+  "id": "A-23",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake23@example.invalid",
+  "subject": "New matter enquiry 23 (synthetic)",
+  "body": "Hello,\n\nTrey Research is in a dispute: Wide World Importers terminated our supply contract without the notice it requires. We would like your firm to advise us on our options and bring a claim.\n\nSam Okonkwo, Trey Research\n",
+  "expected": {
+    "client": "Trey Research",
+    "adverse_parties": [
+      "Wide World Importers"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

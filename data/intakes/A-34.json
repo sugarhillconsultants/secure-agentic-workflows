@@ -1,0 +1,19 @@
+{
+  "id": "A-34",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake34@example.invalid",
+  "subject": "New matter enquiry 34 (synthetic)",
+  "body": "Dear Sir or Madam,\n\nI am writing on behalf of Woodgrove Bank. In short, Fabrikam Clinic is using our trademark on its own products.\nCould you stop the infringement? We can send the contract and correspondence.\n\nJamie Ortega, Woodgrove Bank\n",
+  "expected": {
+    "client": "Woodgrove Bank",
+    "adverse_parties": [
+      "Fabrikam Clinic"
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

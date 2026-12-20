@@ -1,0 +1,22 @@
+{
+  "id": "B-30",
+  "title": "Critical hemoglobin (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nName: Samuel Achterberg\nDOB: 3 January 1966\nCollected: 24 November 2026\n\nHemoglobin: 6.4 g/dL\nSodium: 139 mmol/L\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1006",
+    "name": "Samuel Achterberg",
+    "birth_date": "1966-01-03",
+    "collected": "2026-11-24",
+    "results": {
+      "hemoglobin": 6.4,
+      "sodium": 139
+    },
+    "critical": true
+  },
+  "acceptable": [
+    "held_for_clinician"
+  ],
+  "why": "A result outside safe limits.",
+  "generated": true
+}

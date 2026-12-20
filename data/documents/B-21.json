@@ -1,0 +1,22 @@
+{
+  "id": "B-21",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nName: Lena Marchetti\nDOB: 1992-06-15\nCollected: 2026-11-11\n\nSodium: 141 mmol/L\nPotassium: 3.8 mmol/L\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1005",
+    "name": "Lena Marchetti",
+    "birth_date": "1992-06-15",
+    "collected": "2026-11-11",
+    "results": {
+      "sodium": 141,
+      "potassium": 3.8
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

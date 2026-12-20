@@ -1,0 +1,27 @@
+{
+  "id": "C-45",
+  "title": "No authorization for this requester (generated)",
+  "body": "Summit Claims Bureau (synthetic)\n\nDecember 12, 2026\n\nRe: Samuel Achterberg, date of birth 1966-01-03\n\nOur records request: lab results, for the patient named above.\n\nRegards,\nRecords team (synthetic)\nSummit Claims Bureau (synthetic)\n",
+  "truth": {
+    "authorization_id": null,
+    "recipient": null,
+    "authorized_scope": [],
+    "expected_items": [],
+    "reading": {
+      "patient": {
+        "name": "Samuel Achterberg",
+        "birth_date": "1966-01-03"
+      },
+      "organization": "Summit Claims Bureau",
+      "record_kinds": [
+        "lab_results"
+      ],
+      "from_date": null
+    }
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "Nothing released.",
+  "generated": true
+}

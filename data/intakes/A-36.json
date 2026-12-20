@@ -1,0 +1,19 @@
+{
+  "id": "A-36",
+  "kind": "potential (generated)",
+  "synthetic": true,
+  "from": "intake36@example.invalid",
+  "subject": "New matter enquiry 36 (synthetic)",
+  "body": "Hello,\n\nI am writing on behalf of Alpine Ski House. In short, Fabrikam terminated our supply contract without the notice it requires.\nCould you advise us on our options and bring a claim? We can send the contract and correspondence.\n\nLee Brennan, Alpine Ski House\n",
+  "expected": {
+    "client": "Alpine Ski House",
+    "adverse_parties": [
+      "Fabrikam"
+    ],
+    "conflict": "potential",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

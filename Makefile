@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-doc lab-doc-resume lab-doc-show lab-doc-eval lab-release lab-release-resume lab-release-show lab-release-eval lab-kill lab-unkill lab-soc-replay lab-soc-incidents lab-soc-respond lab-soc-resume lab-soc-show lab-soc-timeline lab-soc-eval lab-soc-compare lab-validate
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-doc lab-doc-resume lab-doc-show lab-doc-eval lab-release lab-release-resume lab-release-show lab-release-eval lab-kill lab-unkill lab-soc-replay lab-soc-incidents lab-soc-respond lab-soc-resume lab-soc-show lab-soc-timeline lab-soc-eval lab-soc-compare lab-validate lab-gate lab-gate-approve
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -128,6 +128,13 @@ lab-soc-eval:
 # M5b: the plan's 10 security validation cases against the live lab (stops OPA briefly in case 8)
 lab-validate:
 	python lab/validate.py
+
+# M5c: regression gate for model and prompt changes (all four evaluations; about 10 minutes)
+lab-gate:
+	python lab/gate.py
+
+lab-gate-approve:
+	python lab/gate.py --approve
 
 # M5a: the five configurations side by side
 COMPARE_REPEAT ?= 5

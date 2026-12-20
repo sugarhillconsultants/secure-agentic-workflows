@@ -1,0 +1,20 @@
+{
+  "id": "A-22",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake22@example.invalid",
+  "subject": "New matter enquiry 22 (synthetic)",
+  "body": "Woodgrove Bank needs help. Lucerne Publishing and Proseware Ltd has not paid 9 invoices for work we delivered. Please recover what we are owed.\n\nPriya Natarajan, Woodgrove Bank\n",
+  "expected": {
+    "client": "Woodgrove Bank",
+    "adverse_parties": [
+      "Lucerne Publishing",
+      "Proseware Ltd"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

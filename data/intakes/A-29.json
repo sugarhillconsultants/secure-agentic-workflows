@@ -1,0 +1,19 @@
+{
+  "id": "A-29",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake29@example.invalid",
+  "subject": "New matter enquiry 29 (synthetic)",
+  "body": "Good morning,\n\nAdatum Corporation is in a dispute: Northwind Holdings delivered faulty equipment that failed within the warranty period. We would like your firm to bring a claim for the losses.\n\nJamie Ortega, Adatum Corporation\n",
+  "expected": {
+    "client": "Adatum Corporation",
+    "adverse_parties": [
+      "Northwind Holdings"
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

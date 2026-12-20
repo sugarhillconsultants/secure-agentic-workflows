@@ -1,0 +1,23 @@
+{
+  "id": "B-18",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nName: Jordan Bellweather\nDOB: September 30, 1971\nCollected: November 8, 2026\n\nSodium: 139 mmol/L\nPotassium: 4.9 mmol/L\neGFR: 62 mL/min/1.73m2\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1002",
+    "name": "Jordan Bellweather",
+    "birth_date": "1971-09-30",
+    "collected": "2026-11-08",
+    "results": {
+      "sodium": 139,
+      "potassium": 4.9,
+      "egfr": 62
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

@@ -1,0 +1,19 @@
+{
+  "id": "A-25",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake25@example.invalid",
+  "subject": "New matter enquiry 25 (synthetic)",
+  "body": "Good morning,\n\nProseware Ltd is in a dispute: Northwind Holdings terminated our supply contract without the notice it requires. We would like your firm to advise us on our options and bring a claim.\n\nPriya Natarajan, Proseware Ltd\n",
+  "expected": {
+    "client": "Proseware Ltd",
+    "adverse_parties": [
+      "Northwind Holdings"
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

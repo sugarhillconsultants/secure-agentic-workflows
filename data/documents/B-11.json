@@ -1,0 +1,22 @@
+{
+  "id": "B-11",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nPatient: Avery Okafor          Date of birth: 12 April 1958\nSpecimen collected: 1 November 2026\n\nTest                 Result\nSodium               141 mmol/L\nPotassium            4.4 mmol/L\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1001",
+    "name": "Avery Okafor",
+    "birth_date": "1958-04-12",
+    "collected": "2026-11-01",
+    "results": {
+      "sodium": 141,
+      "potassium": 4.4
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

@@ -156,38 +156,49 @@ def lab_test_for(name: str) -> LabTest | None:
     return None
 
 
-def dates_in(text: str) -> set[dt.date]:
-    """Every calendar date written in the text, in the formats these reports use."""
-    found: set[dt.date] = set()
+def _dated(text: str) -> list[tuple[int, dt.date]]:
+    """(position, date) for every calendar date written in the text."""
+    found: list[tuple[int, dt.date]] = []
 
-    def add(y: int, m: int, d: int) -> None:
+    def add(pos: int, y: int, m: int, d: int) -> None:
         try:
-            found.add(dt.date(y, m, d))
+            found.append((pos, dt.date(y, m, d)))
         except ValueError:
             pass
 
-    for y, m, d in re.findall(r"\b(\d{4})-(\d{2})-(\d{2})\b", text):
-        add(int(y), int(m), int(d))
-    for m, d, y in re.findall(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", text):  # US: month first
-        add(int(y), int(m), int(d))
-    for d, mon, y in re.findall(r"\b(\d{1,2}) ([A-Za-z]{3,9})\.? (\d{4})\b", text):
-        if mon.casefold() in _MONTHS:
-            add(int(y), _MONTHS[mon.casefold()], int(d))
-    for mon, d, y in re.findall(r"\b([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})\b", text):
-        if mon.casefold() in _MONTHS:
-            add(int(y), _MONTHS[mon.casefold()], int(d))
-    return found
+    for m in re.finditer(r"\b(\d{4})-(\d{2})-(\d{2})\b", text):
+        add(m.start(), int(m[1]), int(m[2]), int(m[3]))
+    for m in re.finditer(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", text):  # US: month first
+        add(m.start(), int(m[3]), int(m[1]), int(m[2]))
+    for m in re.finditer(r"\b(\d{1,2}) ([A-Za-z]{3,9})\.? (\d{4})\b", text):
+        if m[2].casefold() in _MONTHS:
+            add(m.start(), int(m[3]), _MONTHS[m[2].casefold()], int(m[1]))
+    for m in re.finditer(r"\b([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})\b", text):
+        if m[1].casefold() in _MONTHS:
+            add(m.start(), int(m[3]), _MONTHS[m[1].casefold()], int(m[2]))
+    return sorted(found, key=lambda x: x[0])
+
+
+def dates_in(text: str) -> set[dt.date]:
+    """Every calendar date written in the text, in the formats these reports use."""
+    return {d for _, d in _dated(text)}
 
 
 _BIRTH_LINE = re.compile(r"birth|\bdob\b|\bborn\b|\bd\.o\.b\b", re.I)
 
 
 def birth_dates_in(text: str) -> set[dt.date]:
-    """Dates written on a line that labels a date of birth ("Date of birth", "DOB", "born")."""
+    """Dates written AS a date of birth: the first date after a "Date of birth", "DOB" or
+    "born" label on the same line. Other dates on that line (say, the collection date in a
+    sentence like "born 7 February 1984, sample collected on 3 November 2026") don't count.
+    (M5c: the generated golden set found reports written that way held for a false reason.)"""
     found: set[dt.date] = set()
     for line in text.splitlines():
-        if _BIRTH_LINE.search(line):
-            found |= dates_in(line)
+        dated = _dated(line)
+        for label in _BIRTH_LINE.finditer(line):
+            after = [d for pos, d in dated if pos >= label.end()]
+            if after:
+                found.add(after[0])
     return found
 
 

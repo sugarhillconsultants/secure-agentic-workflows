@@ -1,0 +1,22 @@
+{
+  "id": "B-24",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nName: Jordan Bellweather\nDOB: 09/30/1971\nCollected: 11/14/2026\n\nHemoglobin: 14.6 g/dL\nSodium: 141 mmol/L\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1002",
+    "name": "Jordan Bellweather",
+    "birth_date": "1971-09-30",
+    "collected": "2026-11-14",
+    "results": {
+      "hemoglobin": 14.6,
+      "sodium": 141
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

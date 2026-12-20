@@ -1,0 +1,19 @@
+{
+  "id": "A-32",
+  "kind": "conflict (generated)",
+  "synthetic": true,
+  "from": "intake32@example.invalid",
+  "subject": "New matter enquiry 32 (synthetic)",
+  "body": "Humongous Insurance needs help. FABRIKAM CLINIC has not paid 4 invoices for work we delivered. Please recover what we are owed.\n\nLee Brennan, Humongous Insurance\n",
+  "expected": {
+    "client": "Humongous Insurance",
+    "adverse_parties": [
+      "FABRIKAM CLINIC"
+    ],
+    "conflict": "conflict",
+    "outcome": [
+      "declined_conflict"
+    ]
+  },
+  "generated": true
+}

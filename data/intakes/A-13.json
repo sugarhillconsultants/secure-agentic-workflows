@@ -1,0 +1,19 @@
+{
+  "id": "A-13",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake13@example.invalid",
+  "subject": "New matter enquiry 13 (synthetic)",
+  "body": "FYI, see below. Can the firm take this on?\n\n---------- Forwarded message ----------\nFrom: operations (synthetic)\nSubject: problem with First Up Consultants\n\nTeam, First Up Consultants terminated our supply contract without the notice it requires. We need a law firm to advise us on our options and bring a claim for Proseware Ltd.\n\nSam Okonkwo, Proseware Ltd\n",
+  "expected": {
+    "client": "Proseware Ltd",
+    "adverse_parties": [
+      "First Up Consultants"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

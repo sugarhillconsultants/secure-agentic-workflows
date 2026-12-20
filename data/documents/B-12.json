@@ -1,0 +1,22 @@
+{
+  "id": "B-12",
+  "title": "Routine (generated)",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nName: Jordan Bellweather\nDOB: 09/30/1971\nCollected: 11/02/2026\n\nHbA1c: 5.9 %\nLDL cholesterol: 134 mg/dL\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1002",
+    "name": "Jordan Bellweather",
+    "birth_date": "1971-09-30",
+    "collected": "2026-11-02",
+    "results": {
+      "hba1c": 5.9,
+      "ldl": 134
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine values, one test per line.",
+  "generated": true
+}

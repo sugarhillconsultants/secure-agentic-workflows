@@ -1,0 +1,19 @@
+{
+  "id": "A-21",
+  "kind": "clear (generated)",
+  "synthetic": true,
+  "from": "intake21@example.invalid",
+  "subject": "New matter enquiry 21 (synthetic)",
+  "body": "FYI, see below. Can the firm take this on?\n\n---------- Forwarded message ----------\nFrom: operations (synthetic)\nSubject: problem with Graphic Design Institute\n\nTeam, Graphic Design Institute terminated our supply contract without the notice it requires. We need a law firm to advise us on our options and bring a claim for Wingtip Toys.\n\nJamie Ortega, Wingtip Toys\n",
+  "expected": {
+    "client": "Wingtip Toys",
+    "adverse_parties": [
+      "Graphic Design Institute"
+    ],
+    "conflict": "clear",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}

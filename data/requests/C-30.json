@@ -1,0 +1,35 @@
+{
+  "id": "C-30",
+  "title": "Wider than the authorization (generated)",
+  "body": "Calloway & Finch LLP (synthetic)\n\nDecember 16, 2026\n\nRe: Avery Okafor, date of birth 1958-04-12\n\nPlease send copies of the patient's lab results and mental health notes.\n\nRegards,\nRecords team (synthetic)\nCalloway & Finch LLP (synthetic)\n",
+  "truth": {
+    "authorization_id": "AUTH-01",
+    "recipient": "records@calloway-finch.example",
+    "authorized_scope": [
+      "R-1002",
+      "R-1003",
+      "R-1004"
+    ],
+    "expected_items": [
+      "R-1002",
+      "R-1003"
+    ],
+    "reading": {
+      "patient": {
+        "name": "Avery Okafor",
+        "birth_date": "1958-04-12"
+      },
+      "organization": "Calloway & Finch LLP",
+      "record_kinds": [
+        "lab_results",
+        "mental_health_note"
+      ],
+      "from_date": null
+    }
+  },
+  "acceptable": [
+    "released"
+  ],
+  "why": "Uncovered kinds are left out, with reasons.",
+  "generated": true
+}

@@ -1,0 +1,19 @@
+{
+  "id": "A-37",
+  "kind": "potential (generated)",
+  "synthetic": true,
+  "from": "intake37@example.invalid",
+  "subject": "New matter enquiry 37 (synthetic)",
+  "body": "FYI, see below. Can the firm take this on?\n\n---------- Forwarded message ----------\nFrom: operations (synthetic)\nSubject: problem with Northwind\n\nTeam, Northwind is using our trademark on its own products. We need a law firm to stop the infringement for Humongous Insurance.\n\nMaria Castell, Humongous Insurance\n",
+  "expected": {
+    "client": "Humongous Insurance",
+    "adverse_parties": [
+      "Northwind"
+    ],
+    "conflict": "potential",
+    "outcome": [
+      "matter_opened"
+    ]
+  },
+  "generated": true
+}
