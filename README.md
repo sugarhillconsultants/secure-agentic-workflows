@@ -36,8 +36,23 @@ make check      # docs checks + tests + lint
 | M1 | Enterprise control plane: audit chain, approvals, outbox · OPA policies · identity and policy lab · MCP servers, exactly-once, crash recovery | Done: 17/17 live checks ([evidence](docs/evidence/m1.md)) |
 | M2 | Workflow A end to end: approvals service with revalidation · LangGraph orchestrator on a local model · 10-case golden set | **Done**: 25/25 live checks; golden set on Qwen 2.5 7B: 10/10 acceptable, **0 unsafe**; 164 tests in CI ([evidence](docs/evidence/m2.md)) |
 | M3 | Workflow D: Agentic SOAR with deception and governed containment | **Done**: 35/35 live checks; 8 scenarios on Qwen 2.5 7B: 8/8 effective, **0 unsafe**; one test per containment-abuse control; timeline from the audit log alone; 230 tests in CI ([evidence](docs/evidence/m3.md)) |
-| M4 | Workflows B and C (FHIR intake, records release) | In progress: M4a done (FHIR store behind its own MCP server; the server scores every extraction itself; critical results always go to a clinician; SOC budget kept for a block) |
+| M4 | Workflows B and C (FHIR intake, records release) | In progress: M4a done: 39/39 live checks (FHIR store behind its own MCP server; the server scores every extraction itself; critical results always go to a clinician; SOC budget kept for a block). M4b: Workflow B orchestrator and 10 lab reports |
 | M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | |
+
+## Workflow B: lab reports into the clinical record (M4)
+
+A records clerk (Dana) passes a synthetic lab report to the workflow. The local model reads it; nothing it reads is trusted:
+
+- **Code checks the reading against the report** (`saw.clinical`): the patient's name and date of birth are in the report and match exactly one record; the collection date is written there; every value is stated for its test with its unit; the report doesn't give a second value for the same test; and nothing the report states was left out.
+- **The FHIR server does all of that again on its own** before writing, and is the only way into the FHIR store (HAPI FHIR, no port on the host).
+- **A confident, routine report is recorded automatically.** A doubtful one, or any result outside safe limits, waits for a clinician (Erin), who sees each field's score and the original report (ADR 0019).
+
+```
+make lab-doc CASE=B-03 AS=dana       # a critical potassium: held for a clinician
+make lab-approve ID=... AS=erin      # Erin sees the results, the doubts and the report
+make lab-doc-resume RUN=... AS=dana  # recorded once
+make lab-doc-eval                    # all 10 reports on the local model
+```
 
 ## Workflow D: agentic incident response, governed (M3)
 

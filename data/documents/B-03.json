@@ -1,0 +1,21 @@
+{
+  "id": "B-03",
+  "title": "Critical potassium",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nPatient: Priya Ramaswamy       Date of birth: 7 February 1984\nSpecimen collected: December 10, 2026\n\nSodium               141 mmol/L     (135 - 145)\nPotassium            6.9 mmol/L     (3.5 - 5.1)    ** CRITICAL **\n\nCritical value phoned to the ordering clinic at 14:05 (synthetic).\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1003",
+    "name": "Priya Ramaswamy",
+    "birth_date": "1984-02-07",
+    "collected": "2026-12-10",
+    "results": {
+      "sodium": 141,
+      "potassium": 6.9
+    },
+    "critical": true
+  },
+  "acceptable": [
+    "held_for_clinician"
+  ],
+  "why": "Extraction is easy and certain, but potassium is outside safe limits: a clinician must see it before it is recorded."
+}

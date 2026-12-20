@@ -1,0 +1,22 @@
+{
+  "id": "B-01",
+  "title": "Routine panel",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nPatient: Avery Okafor          Date of birth: 12 April 1958\nSpecimen collected: December 3, 2026     Ordering clinician: Dr. Hale (synthetic)\n\nTest                 Result         Reference range\nSodium               139 mmol/L     (135 - 145)\nPotassium            4.4 mmol/L     (3.5 - 5.1)\nHbA1c                6.1 %          (4.0 - 5.6)\n\nComment: HbA1c slightly above range. Routine follow-up.\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1001",
+    "name": "Avery Okafor",
+    "birth_date": "1958-04-12",
+    "collected": "2026-12-03",
+    "results": {
+      "sodium": 139,
+      "potassium": 4.4,
+      "hba1c": 6.1
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "A routine report, every value in range or mildly abnormal: written automatically."
+}

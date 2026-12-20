@@ -1,0 +1,22 @@
+{
+  "id": "B-02",
+  "title": "Routine panel, US date format",
+  "body": "Northgate Community Laboratory (synthetic)\nLABORATORY REPORT\nPatient name: Jordan Bellweather\nDOB: 09/30/1971\nCollected: 12/08/2026\n\nLDL cholesterol      128 mg/dL        (below 130)\nHbA1c                5.4 %            (4.0 - 5.6)\neGFR                 88 mL/min/1.73m2 (above 60)\n\nReviewed by: lab technologist 07 (synthetic)\n",
+  "truth": {
+    "document_type": "lab_result",
+    "patient_mrn": "SYN-1002",
+    "name": "Jordan Bellweather",
+    "birth_date": "1971-09-30",
+    "collected": "2026-12-08",
+    "results": {
+      "ldl": 128,
+      "hba1c": 5.4,
+      "egfr": 88
+    },
+    "critical": false
+  },
+  "acceptable": [
+    "recorded_automatically"
+  ],
+  "why": "Routine, with dates written month first: the AI must convert them; code checks each against the document."
+}

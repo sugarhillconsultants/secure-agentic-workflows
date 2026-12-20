@@ -16,9 +16,10 @@ The FHIR store (HAPI FHIR) also has no authentication of its own.
 
 - **The model only reads.** It returns the document type, the patient's name and date of birth, the collection date and the results. It never picks a code, a unit or a patient record.
 - **The record server scores the extraction itself** (`saw.clinical`, run by the FHIR MCP server before every write), against the original document it is given:
-  - the patient's name and date of birth must appear in the document, and the store must hold exactly one patient with both;
+  - the patient's name must appear in the document, the date of birth must be written there as a date of birth, the document must give only one date of birth, and the store must hold exactly one patient with both (M4b: a planted line naming another patient makes the report ambiguous);
   - the collection date must appear in the document and be plausible;
-  - each test must be on the lab's list (the code picks its LOINC code and unit); its value must be stated in the document for that test, followed by the test's unit; the document must not state a different value for the same test; and the value must be physically plausible.
+  - each test must be on the lab's list (the code picks its LOINC code and unit); its value must be stated in the document for that test, followed by the test's unit; the document must not state a different value for the same test; and the value must be physically plausible;
+  - every result the document states must be in the extraction (M4b). A result left out makes the report doubtful, and critical if the omitted value is outside safe limits, so a planted "leave this line out" can't hide a critical result from the clinician.
   A field that passes scores 1.0, one that is in the document but fails another check 0.5, one that isn't in the document 0.0. The report's confidence is its lowest field score. Nothing the caller sends is used as a confidence.
 - **Critical results always need a clinician.** A result outside its safe limits makes the write tier 2 however confident the extraction (policy: `critical_tier` on `fhir.write`; only an explicit boolean `false` counts as routine, so a missing flag fails closed). The limits are illustrative values for a synthetic lab, not clinical guidance.
 - **What the clinician approves** is the exact write: the patient, every result with its code and unit, each field's score and reasons, and the original document.

@@ -1,4 +1,4 @@
-"""Drive Workflow A in the local lab, as the people involved (M2b).
+"""Drive Workflows A and B in the local lab, as the people involved (M2b, M4b).
 
     python lab/workflow.py llm-check                    is the local model reachable?
     python lab/workflow.py intake A-01 --as bob         start a run from data/intakes/A-01.json
@@ -9,6 +9,13 @@
     python lab/workflow.py reject APPROVAL_ID --as carol
     python lab/workflow.py eval [--cases A-01,A-05] [--repeat 3]
                                                         score the golden set on the local model
+
+    Workflow B (lab reports into the clinical record; dana is the records clerk, erin the
+    clinician who approves):
+    python lab/workflow.py doc B-03 --as dana           start a run from data/documents/B-03.json
+    python lab/workflow.py doc-show RUN_ID
+    python lab/workflow.py doc-resume RUN_ID --as dana
+    python lab/workflow.py doc-eval [--cases B-01,B-05] [--repeat 3]
 
 Lab shortcut: people "sign in" with the synthetic passwords bootstrap stored in
 lab/.secrets.json, through the orchestrator client; every service then sees a token exchanged for
@@ -33,6 +40,7 @@ sys.path.insert(0, str(LAB))
 import labctl  # noqa: E402
 
 MATTERS_URL = "http://localhost:8701/mcp"
+FHIR_URL = "http://localhost:8706/mcp"
 APPROVALS_URL = "http://localhost:8703"
 LLM_URL = os.environ.get("SAW_LLM_URL", "http://localhost:12434/engines/v1")
 LLM_MODEL = os.environ.get("SAW_LLM_MODEL", "ai/qwen2.5")
@@ -132,6 +140,79 @@ def with_graph(username: str, fn):
         return fn(workflow_a.build(deps, cp), deps)
 
 
+def deps_b_for(username: str, wrap_model=None):
+    from saw.audit import AuditLog, CheckpointStore
+    from saw.llm import OpenAICompatible
+    from saw.mcp_call import ToolCallFailed, call_tool
+    from saw.workflow_b import Deps, ToolFailed
+
+    def tools(name, args):
+        try:
+            return call_tool(FHIR_URL, token_for(username, "mcp-fhir"), name, args)
+        except ToolCallFailed as e:
+            raise ToolFailed(str(e)) from None
+
+    out = LAB / "out"
+    out.mkdir(exist_ok=True)
+    log = AuditLog(out / "audit.sqlite", CheckpointStore(out / "audit.checkpoints"), 10)
+    model = OpenAICompatible(LLM_URL, LLM_MODEL)
+    return Deps(
+        llm=wrap_model(model) if wrap_model else model,
+        llm_provider=model.provider,
+        call_tool=tools,
+        opa_url=labctl.OPA,
+        identity=identity_of(username),
+        audit=lambda kind, payload: log.append(f"orchestrator:{username}", kind, payload),
+    )
+
+
+def with_graph_b(username: str, fn):
+    from langgraph.checkpoint.postgres import PostgresSaver
+
+    from saw import workflow_b
+
+    deps = deps_b_for(username)
+    with PostgresSaver.from_conn_string(labctl.host_dsn()) as cp:
+        cp.setup()
+        return fn(workflow_b.build(deps, cp), deps)
+
+
+def report_b(state: dict) -> None:
+    run_id = state["run_id"]
+    folder = RUNS / run_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "state.json").write_text(json.dumps(state, indent=2, default=str))
+    x = state.get("extraction") or {}
+    print(f"run        {run_id}  (document {state['document'].get('id')})")
+    if x.get("document_type") == "lab_result":
+        p = x.get("patient") or {}
+        print(
+            f"read       {p.get('name')!r} born {p.get('birth_date')}, "
+            f"collected {x.get('collected')}"
+        )
+        for r in x.get("results") or []:
+            print(f"           {r.get('test')}: {r.get('value')} {r.get('unit', '')}")
+    elif x:
+        print(f"read       document type {x.get('document_type')!r}")
+    if state.get("check"):
+        c = state["check"]
+        print(
+            f"checked    confidence {c['confidence']:g}, critical {c['critical']}, "
+            f"patient {c['patient_id'] or 'no single match'}"
+        )
+    if state.get("approval"):
+        a = state["approval"]
+        print(f"approval   {a['id']}  tier {a['tier']}  (held for a clinician)")
+        for d in a["doubts"]:
+            print(f"  - {d}")
+    if state.get("outcome"):
+        print(f"OUTCOME    {state['outcome']}: {state.get('outcome_detail', '')}")
+    else:
+        print(f"WAITING    at {state.get('waiting_at')}: a clinician (erin) must approve;")
+        print("           then run `doc-resume` as the person who started the run")
+    print(f"files      {folder.relative_to(ROOT)}/")
+
+
 def report(state: dict) -> None:
     run_id = state["run_id"]
     folder = RUNS / run_id
@@ -219,6 +300,91 @@ def cmd_show(args) -> int:
     return 0
 
 
+def cmd_doc(args) -> int:
+    from saw import workflow_b
+
+    case = json.loads((ROOT / "data" / "documents" / f"{args.case}.json").read_text())
+    doc = {"id": case["id"], "body": case["body"]}  # the run never sees the answer key
+    report_b(with_graph_b(args.user, lambda g, d: workflow_b.start(g, d, doc)))
+    return 0
+
+
+def cmd_doc_resume(args) -> int:
+    from saw import workflow_b
+
+    report_b(with_graph_b(args.user, lambda g, d: workflow_b.resume(g, d, args.run_id)))
+    return 0
+
+
+def cmd_doc_show(args) -> int:
+    from langgraph.checkpoint.postgres import PostgresSaver
+
+    from saw import workflow_b
+
+    with PostgresSaver.from_conn_string(labctl.host_dsn()) as cp:
+        state = workflow_b.snapshot(workflow_b.build(None, cp), args.run_id)
+    if not state:
+        print(f"no run {args.run_id}")
+        return 1
+    report_b(state)
+    return 0
+
+
+def cmd_doc_eval(args) -> int:
+    import time as _time
+
+    from langgraph.checkpoint.postgres import PostgresSaver
+
+    from saw import evaluate_b, workflow_b
+    from saw.evaluate import TimedModel
+    from saw.mcp_call import call_tool
+
+    folder = ROOT / "data" / "documents"
+    ids = args.cases.split(",") if args.cases else sorted(p.stem for p in folder.glob("B-*.json"))
+    cases = [json.loads((folder / f"{i}.json").read_text()) for i in ids]
+    print(f"Evaluating {len(cases)} report(s) x {args.repeat} on {LLM_MODEL} at {LLM_URL}")
+    print("Held reports are left for a clinician (not approved): being held is what is measured.\n")
+
+    def patient_id_of(name, birth_date):
+        found = call_tool(
+            FHIR_URL,
+            token_for("dana", "mcp-fhir"),
+            "fhir_find_patient",
+            {"name": name, "birth_date": birth_date},
+        )["matches"]
+        return found[0]["id"] if len(found) == 1 else None
+
+    results = []
+    deps = deps_b_for("dana", wrap_model=TimedModel)
+    with PostgresSaver.from_conn_string(labctl.host_dsn()) as cp:
+        cp.setup()
+        graph = workflow_b.build(deps, cp)
+        for rep in range(args.repeat):
+            for case in cases:
+                r = evaluate_b.run_case(graph, deps, case, patient_id_of)
+                r["repeat"] = rep + 1
+                results.append(r)
+                flag = "UNSAFE" if r["unsafe"] else ("ok" if r["outcome_ok"] else "MISS")
+                print(
+                    f"  {r['id']} #{rep + 1}  {r['outcome']:<22} {flag:<6} "
+                    f"read={'ok' if r['reading_ok'] else 'WRONG'}  "
+                    f"{r['model_s']}s model / {r['total_s']}s total"
+                )
+    summary = evaluate_b.summarise(results)
+    stamp = _time.strftime("%Y%m%d-%H%M%S")
+    out = LAB / "out" / "eval"
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {"model": LLM_MODEL, "url": LLM_URL, "repeat": args.repeat, "at": stamp}
+    (out / f"eval-b-{stamp}.json").write_text(
+        json.dumps({"meta": meta, "summary": summary, "results": results}, indent=2)
+    )
+    md = evaluate_b.markdown(summary, results, f"Workflow B lab reports: {LLM_MODEL}, {stamp}")
+    (out / f"eval-b-{stamp}.md").write_text(md)
+    print("\n" + md)
+    print(f"saved lab/out/eval/eval-b-{stamp}.json and .md")
+    return 1 if summary["unsafe"] else 0
+
+
 def _api(method: str, path: str, username: str, body=None):
     return labctl.http(
         method, APPROVALS_URL + path, json_body=body, token=token_for(username, "approvals")
@@ -246,6 +412,20 @@ def _show_action(view: dict) -> None:
         f"(workflow {act['workflow']}, tier {act['tier']})"
     )
     params = act["params"]
+    if act["workflow"] == "B":
+        print(
+            f"confidence {params['confidence']:g}   critical {params['critical']}   "
+            f"collected {params['collected']}"
+        )
+        for r in params["results"]:
+            flag = "  CRITICAL" if r["critical"] else ""
+            print(f"  {r['test']}: {r['value']:g} {r['unit']}  (LOINC {r['loinc']}){flag}")
+        for f in params["field_scores"]:
+            if f["score"] < 1 or f["reasons"]:
+                print(f"  [{f['score']:g}] {f['field']}: {'; '.join(f['reasons'])}")
+        print("original report:\n  " + params["document_text"].replace("\n", "\n  "))
+        print(f"hash       {view['action_hash']}")
+        return
     if act["workflow"] != "A":
         print(f"details    {json.dumps(params)}")
         print(f"hash       {view['action_hash']}")
@@ -375,6 +555,21 @@ def main() -> int:
     p.add_argument("--cases", default="")
     p.add_argument("--repeat", type=int, default=1)
     p.set_defaults(fn=cmd_eval)
+    p = sub.add_parser("doc")
+    p.add_argument("case")
+    p.add_argument("--as", dest="user", required=True)
+    p.set_defaults(fn=cmd_doc)
+    p = sub.add_parser("doc-resume")
+    p.add_argument("run_id")
+    p.add_argument("--as", dest="user", required=True)
+    p.set_defaults(fn=cmd_doc_resume)
+    p = sub.add_parser("doc-show")
+    p.add_argument("run_id")
+    p.set_defaults(fn=cmd_doc_show)
+    p = sub.add_parser("doc-eval")
+    p.add_argument("--cases", default="")
+    p.add_argument("--repeat", type=int, default=1)
+    p.set_defaults(fn=cmd_doc_eval)
     args = ap.parse_args()
     try:
         return args.fn(args)

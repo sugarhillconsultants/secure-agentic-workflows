@@ -880,6 +880,10 @@ def build_fhir_server(cfg: Config, fhir: FhirClient | None = None) -> MCPServer:
                 raise ToolError(str(e)) from None
             return {
                 "patient_id": scored.patient_id,
+                "document_id": document_id,
+                "results": [
+                    {k: r[k] for k in ("test", "value", "unit", "critical")} for r in scored.results
+                ],
                 "observations": ids,
                 "tier": tier,
                 "automatic": tier == 1,

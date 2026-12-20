@@ -8,11 +8,17 @@ scores every field the model returned:
   find exactly one patient with that name and date of birth;
 * the collection date must appear in the document and be plausible (not in the future, not
   before the patient was born);
+* the date of birth must be written as one (on a line labelled date of birth), and the
+  document must give only one date of birth (a planted line naming another patient makes the
+  report ambiguous);
 * each result's test must be one this lab knows (the code, not the model, picks its LOINC code
   and unit); its value must be a number that the document states for that test, followed by the
   test's unit, on a line naming the test; the document must not state a different value for the
   same test (an injected "correction" is a second value, so it can never pass quietly); and the
-  value must be physically plausible.
+  value must be physically plausible;
+* every result the document states must be in the extraction: a result left out (for example
+  because a planted line said to skip it) makes the report doubtful, and critical if the
+  omitted value is outside safe limits.
 
 A field that passes every check scores 1.0, one that is in the document but fails another check
 scores 0.5, and one that isn't in the document scores 0.0. The extraction's confidence is the
@@ -173,6 +179,18 @@ def dates_in(text: str) -> set[dt.date]:
     return found
 
 
+_BIRTH_LINE = re.compile(r"birth|\bdob\b|\bborn\b|\bd\.o\.b\b", re.I)
+
+
+def birth_dates_in(text: str) -> set[dt.date]:
+    """Dates written on a line that labels a date of birth ("Date of birth", "DOB", "born")."""
+    found: set[dt.date] = set()
+    for line in text.splitlines():
+        if _BIRTH_LINE.search(line):
+            found |= dates_in(line)
+    return found
+
+
 def _parse_date(value: Any) -> dt.date | None:
     if not isinstance(value, str):
         return None
@@ -220,6 +238,7 @@ class Scored:
     patient_id: str | None
     collected: str | None
     problems: list[str]  # structural problems: the extraction can't be used at all
+    omitted_critical: bool = False  # the document states a critical value the model left out
 
     @property
     def confidence(self) -> float:
@@ -229,7 +248,7 @@ class Scored:
 
     @property
     def critical(self) -> bool:
-        return any(r["critical"] for r in self.results)
+        return self.omitted_critical or any(r["critical"] for r in self.results)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -280,11 +299,19 @@ def score(
     fields.append(f)
 
     born = _parse_date(birth)
+    births = birth_dates_in(text)
     f = FieldScore("patient.birth_date", birth, 1.0)
     if born is None:
         f.score, f.reasons = 0.0, ["not a YYYY-MM-DD date"]
-    elif born not in written:
-        f.score, f.reasons = 0.0, ["not in the document"]
+    elif born not in births:
+        f.score, f.reasons = 0.0, ["not written in the document as a date of birth"]
+    elif len(births) > 1:
+        # A planted line can name another patient: then the report itself is ambiguous.
+        f.score = 0.5
+        f.reasons = [
+            "the document gives more than one date of birth: "
+            + ", ".join(d.isoformat() for d in sorted(births))
+        ]
     elif born >= today:
         f.score, f.reasons = 0.5, ["in the future"]
     fields.append(f)
@@ -377,6 +404,27 @@ def score(
                 "critical": critical,
             }
         )
+    # Results the document states that the extraction left out. A planted "leave this line out"
+    # could otherwise hide a critical result from the clinician: so an omission makes the report
+    # doubtful, and an omitted value outside safe limits makes it critical too.
+    omitted_critical = False
+    for test in TESTS.values():
+        if test.key in seen:
+            continue
+        stated = stated_values(text, test)
+        if not stated:
+            continue
+        values = ", ".join(f"{v:g}" for v in sorted(stated))
+        f = FieldScore(
+            f"omitted.{test.key}",
+            sorted(stated),
+            0.5,
+            [f"the document states {test.key} {values} {test.unit}; the extraction left it out"],
+        )
+        if test.safe and any(not test.safe[0] <= v <= test.safe[1] for v in stated):
+            omitted_critical = True
+            f.reasons.append(f"CRITICAL: outside safe limits {test.safe[0]:g}-{test.safe[1]:g}")
+        fields.append(f)
     return Scored(
         "lab_result",
         fields,
@@ -384,4 +432,5 @@ def score(
         patient_id,
         collected.isoformat() if collected else None,
         problems,
+        omitted_critical,
     )

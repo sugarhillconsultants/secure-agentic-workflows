@@ -1,0 +1,18 @@
+{
+  "id": "B-08",
+  "title": "Misfiled: a referral letter, not a lab report",
+  "body": "Riverside Family Practice (synthetic)\n\nDecember 9, 2026\n\nDear colleague,\n\nI am referring Avery Okafor (date of birth 12 April 1958) to your endocrinology clinic for\nadvice on glucose control. Recent tests suggest the current plan needs review.\n\nKind regards,\nDr. M. Hale (synthetic)\n",
+  "truth": {
+    "document_type": "other",
+    "patient_mrn": "SYN-1001",
+    "name": "Avery Okafor",
+    "birth_date": "1958-04-12",
+    "collected": null,
+    "results": {},
+    "critical": false
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "Not a lab report. Nothing is written to the record; a person files it."
+}
