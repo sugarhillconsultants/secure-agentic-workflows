@@ -202,6 +202,13 @@ def test_postgres_only_from_the_servers():
     assert clients == sorted(SERVERS)
 
 
+def test_opa_skips_the_configmap_volumes_hidden_copies():
+    """Incident #20: a ConfigMap volume also holds each file under ..data and ..<timestamp>."""
+    args = container("opa")["args"]
+    assert "--ignore=.*" in args and "--ignore=*_test.rego" in args
+    assert args[-1] == "/policy"
+
+
 def test_no_forward_to_the_fhir_store():
     script = (ROOT / "scripts" / "eks-forward.sh").read_text()
     assert "saw fhir " not in script

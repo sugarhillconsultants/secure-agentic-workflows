@@ -1,6 +1,9 @@
 # Policy (M1b): OPA serving policy/ from this checkout (the saw-policy ConfigMap, test files
 # left out). OPA reads its files only at start, so scripts/eks-deploy.sh restarts it on every
 # deploy (incident #8); smoke check 0 compares what it loaded with the repo.
+# --ignore=.* (incident #20): a ConfigMap volume holds every file three times, through hidden
+# ..data and ..<timestamp> folders; without it OPA loads each policy three times and refuses to
+# start on "multiple default rules".
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,7 +25,7 @@ spec:
       containers:
         - name: opa
           image: openpolicyagent/opa:1.23.3-static@sha256:897ef5d4b6620fdefbf24cc2bcb82d1fddc66d0f89235f4ca723710b722323a2
-          args: ["run", "--server", "--addr=0.0.0.0:8181", "--log-level=error", "--ignore=*_test.rego", "/policy"]
+          args: ["run", "--server", "--addr=0.0.0.0:8181", "--log-level=error", "--ignore=*_test.rego", "--ignore=.*", "/policy"]
           ports: [{name: http, containerPort: 8181}]
           readinessProbe:
             httpGet: {path: /health, port: http}
