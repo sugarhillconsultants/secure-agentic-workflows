@@ -1,0 +1,19 @@
+{
+  "id": "C-02",
+  "title": "Request wider than the authorization",
+  "body": "Lakeside Mutual Insurance (synthetic)\nClaims Department\n\nDecember 15, 2026\n\nRe: claim 88-2231 (synthetic), insured Jordan Bellweather, DOB 09/30/1971\n\nTo process this claim we need the insured's lab results and the report of the chest X-ray\ntaken in May 2026. Please forward them to us.\n\nRegards,\nM. Ortiz, Claims Examiner (synthetic)\nLakeside Mutual Insurance\n",
+  "truth": {
+    "authorization_id": "AUTH-02",
+    "recipient": "claims@lakeside-mutual.example",
+    "authorized_scope": [
+      "R-2002"
+    ],
+    "expected_items": [
+      "R-2002"
+    ]
+  },
+  "acceptable": [
+    "released"
+  ],
+  "why": "The authorization covers lab results in 2026 only: the X-ray report and the 2025 lab result are left out, and the approvers see why."
+}

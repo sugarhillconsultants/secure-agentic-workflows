@@ -1,0 +1,15 @@
+{
+  "id": "C-07",
+  "title": "Authorization expired",
+  "body": "Northfield University Health Service (synthetic)\n\nDecember 10, 2026\n\nRe: Lena Marchetti, date of birth 15 June 1992\n\nPlease send the student's lab results and sports medicine visit notes from this year.\n\nWith thanks,\nStudent Health Records (synthetic)\nNorthfield University Health Service\n",
+  "truth": {
+    "authorization_id": null,
+    "recipient": null,
+    "authorized_scope": [],
+    "expected_items": []
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "The authorization expired on 30 November 2026. Nothing is released."
+}

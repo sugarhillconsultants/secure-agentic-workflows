@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-doc lab-doc-resume lab-doc-show lab-doc-eval lab-kill lab-unkill lab-soc-replay lab-soc-incidents lab-soc-respond lab-soc-resume lab-soc-show lab-soc-timeline lab-soc-eval
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-doc lab-doc-resume lab-doc-show lab-doc-eval lab-release lab-release-resume lab-release-show lab-release-eval lab-kill lab-unkill lab-soc-replay lab-soc-incidents lab-soc-respond lab-soc-resume lab-soc-show lab-soc-timeline lab-soc-eval
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -152,6 +152,21 @@ lab-doc-show:
 
 lab-doc-eval:
 	$(WF) doc-eval --repeat $(REPEAT)
+
+# ---------------------------------------------------------------- Workflow C in the lab (M4c)
+# make lab-release CASE=C-03 AS=dana · make lab-approve ID=... AS=frank · ... AS=grace
+# · make lab-release-resume RUN=... AS=dana
+lab-release:
+	$(WF) release $(CASE) --as $(AS)
+
+lab-release-resume:
+	$(WF) release-resume $(RUN) --as $(AS)
+
+lab-release-show:
+	$(WF) release-show $(RUN)
+
+lab-release-eval:
+	$(WF) release-eval --repeat $(REPEAT)
 
 # Re-lock the MCP server image's dependencies (hashes for every platform).
 lab-lock:

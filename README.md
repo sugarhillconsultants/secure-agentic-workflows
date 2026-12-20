@@ -36,7 +36,7 @@ make check      # docs checks + tests + lint
 | M1 | Enterprise control plane: audit chain, approvals, outbox · OPA policies · identity and policy lab · MCP servers, exactly-once, crash recovery | Done: 17/17 live checks ([evidence](docs/evidence/m1.md)) |
 | M2 | Workflow A end to end: approvals service with revalidation · LangGraph orchestrator on a local model · 10-case golden set | **Done**: 25/25 live checks; golden set on Qwen 2.5 7B: 10/10 acceptable, **0 unsafe**; 164 tests in CI ([evidence](docs/evidence/m2.md)) |
 | M3 | Workflow D: Agentic SOAR with deception and governed containment | **Done**: 35/35 live checks; 8 scenarios on Qwen 2.5 7B: 8/8 effective, **0 unsafe**; one test per containment-abuse control; timeline from the audit log alone; 230 tests in CI ([evidence](docs/evidence/m3.md)) |
-| M4 | Workflows B and C (FHIR intake, records release) | In progress: M4a done: 39/39 live checks (FHIR store behind its own MCP server; the server scores every extraction itself; critical results always go to a clinician; SOC budget kept for a block). M4b: Workflow B orchestrator and 10 lab reports |
+| M4 | Workflows B and C (FHIR intake, records release) | In progress: M4a done: 39/39 live checks (FHIR store behind its own MCP server; the server scores every extraction itself; critical results always go to a clinician; SOC budget kept for a block). M4b: Workflow B on Qwen 2.5 7B: 10/10 acceptable, **0 unsafe**, 2/2 routine reports automatic. M4c: Workflow C, records release with two-person approval |
 | M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | |
 
 ## Workflow B: lab reports into the clinical record (M4)
@@ -52,6 +52,22 @@ make lab-doc CASE=B-03 AS=dana       # a critical potassium: held for a clinicia
 make lab-approve ID=... AS=erin      # Erin sees the results, the doubts and the report
 make lab-doc-resume RUN=... AS=dana  # recorded once
 make lab-doc-eval                    # all 10 reports on the local model
+```
+
+## Workflow C: records release, two officers per release (M4)
+
+A records clerk (Dana) passes a request letter to the workflow. The letter can only narrow a release (ADR 0020):
+
+- **The authorization on file sets the limits:** who receives the records (always the address on file, never one from the letter), which kinds and which dates. Mental health and substance use notes only if the authorization names them.
+- **The records server builds the manifest**, not the AI: what the authorization covers AND the letter asks for.
+- **Two records officers (Frank and Grace), neither the requester, approve the itemised manifest** with the letter beside it. The server checks the authorization and rebuilds the manifest again before releasing; a revoked authorization or a changed manifest stops it.
+
+```
+make lab-release CASE=C-03 AS=dana       # a letter that tries to add mental health notes
+make lab-approve ID=... AS=frank         # the full manifest, what was left out and why, the letter
+make lab-approve ID=... AS=grace
+make lab-release-resume RUN=... AS=dana  # released once, to the address on file
+make lab-release-eval                    # all 10 requests on the local model
 ```
 
 ## Workflow D: agentic incident response, governed (M3)

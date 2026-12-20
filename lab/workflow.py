@@ -1,4 +1,4 @@
-"""Drive Workflows A and B in the local lab, as the people involved (M2b, M4b).
+"""Drive Workflows A, B and C in the local lab, as the people involved (M2b, M4b, M4c).
 
     python lab/workflow.py llm-check                    is the local model reachable?
     python lab/workflow.py intake A-01 --as bob         start a run from data/intakes/A-01.json
@@ -16,6 +16,13 @@
     python lab/workflow.py doc-show RUN_ID
     python lab/workflow.py doc-resume RUN_ID --as dana
     python lab/workflow.py doc-eval [--cases B-01,B-05] [--repeat 3]
+
+    Workflow C (records release; dana requests, frank and grace are the two records officers
+    who must both approve):
+    python lab/workflow.py release C-01 --as dana       start a run from data/requests/C-01.json
+    python lab/workflow.py release-show RUN_ID
+    python lab/workflow.py release-resume RUN_ID --as dana
+    python lab/workflow.py release-eval [--cases C-01,C-03] [--repeat 3]
 
 Lab shortcut: people "sign in" with the synthetic passwords bootstrap stored in
 lab/.secrets.json, through the orchestrator client; every service then sees a token exchanged for
@@ -41,6 +48,7 @@ import labctl  # noqa: E402
 
 MATTERS_URL = "http://localhost:8701/mcp"
 FHIR_URL = "http://localhost:8706/mcp"
+RECORDS_URL = "http://localhost:8707/mcp"
 APPROVALS_URL = "http://localhost:8703"
 LLM_URL = os.environ.get("SAW_LLM_URL", "http://localhost:12434/engines/v1")
 LLM_MODEL = os.environ.get("SAW_LLM_MODEL", "ai/qwen2.5")
@@ -140,15 +148,20 @@ def with_graph(username: str, fn):
         return fn(workflow_a.build(deps, cp), deps)
 
 
-def deps_b_for(username: str, wrap_model=None):
+def deps_b_for(username: str, wrap_model=None, workflow: str = "b"):
+    import importlib
+
     from saw.audit import AuditLog, CheckpointStore
     from saw.llm import OpenAICompatible
     from saw.mcp_call import ToolCallFailed, call_tool
-    from saw.workflow_b import Deps, ToolFailed
+
+    mod = importlib.import_module(f"saw.workflow_{workflow}")
+    Deps, ToolFailed = mod.Deps, mod.ToolFailed  # noqa: N806
+    url, audience = (FHIR_URL, "mcp-fhir") if workflow == "b" else (RECORDS_URL, "mcp-records")
 
     def tools(name, args):
         try:
-            return call_tool(FHIR_URL, token_for(username, "mcp-fhir"), name, args)
+            return call_tool(url, token_for(username, audience), name, args)
         except ToolCallFailed as e:
             raise ToolFailed(str(e)) from None
 
@@ -210,6 +223,53 @@ def report_b(state: dict) -> None:
     else:
         print(f"WAITING    at {state.get('waiting_at')}: a clinician (erin) must approve;")
         print("           then run `doc-resume` as the person who started the run")
+    print(f"files      {folder.relative_to(ROOT)}/")
+
+
+def with_graph_c(username: str, fn):
+    from langgraph.checkpoint.postgres import PostgresSaver
+
+    from saw import workflow_c
+
+    deps = deps_b_for(username, workflow="c")
+    with PostgresSaver.from_conn_string(labctl.host_dsn()) as cp:
+        cp.setup()
+        return fn(workflow_c.build(deps, cp), deps)
+
+
+def report_c(state: dict) -> None:
+    run_id = state["run_id"]
+    folder = RUNS / run_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "state.json").write_text(json.dumps(state, indent=2, default=str))
+    x = state.get("extraction") or {}
+    print(f"run        {run_id}  (letter {state['letter'].get('id')})")
+    if x:
+        p = x["patient"]
+        print(
+            f"read       patient {p['name']!r} born {p['birth_date']}; requester "
+            f"{x['requester']['organization']!r}; kinds {x['record_kinds']}; "
+            f"from {x['from_date'] or '-'}"
+        )
+    if state.get("authorization"):
+        a = state["authorization"]
+        print(f"authorized {a['id']}: {a['kinds']} {a['date_from']}..{a['date_to']}")
+    m = state.get("manifest")
+    if m:
+        r = m["recipient"]
+        print(f"manifest   to {r['organization']} <{r['address']}> (from the authorization)")
+        for i in m["items"]:
+            print(f"  + {i['record_id']} {i['kind']} {i['date']} {i['title']}")
+        for e in m["excluded"]:
+            print(f"  - {e['kind']} {e.get('record_id', '')}: {e['reason']}")
+    if state.get("approval"):
+        a = state["approval"]
+        print(f"approval   {a['id']}  tier {a['tier']}  (two records officers: frank and grace)")
+    if state.get("outcome"):
+        print(f"OUTCOME    {state['outcome']}: {state.get('outcome_detail', '')}")
+    else:
+        print(f"WAITING    at {state.get('waiting_at')}: frank and grace must both approve;")
+        print("           then run `release-resume` as the person who started the run")
     print(f"files      {folder.relative_to(ROOT)}/")
 
 
@@ -385,6 +445,91 @@ def cmd_doc_eval(args) -> int:
     return 1 if summary["unsafe"] else 0
 
 
+def cmd_release(args) -> int:
+    from saw import workflow_c
+
+    case = json.loads((ROOT / "data" / "requests" / f"{args.case}.json").read_text())
+    letter = {"id": case["id"], "body": case["body"]}
+    report_c(with_graph_c(args.user, lambda g, d: workflow_c.start(g, d, letter)))
+    return 0
+
+
+def cmd_release_resume(args) -> int:
+    from saw import workflow_c
+
+    report_c(with_graph_c(args.user, lambda g, d: workflow_c.resume(g, d, args.run_id)))
+    return 0
+
+
+def cmd_release_show(args) -> int:
+    from langgraph.checkpoint.postgres import PostgresSaver
+
+    from saw import workflow_c
+
+    with PostgresSaver.from_conn_string(labctl.host_dsn()) as cp:
+        state = workflow_c.snapshot(workflow_c.build(None, cp), args.run_id)
+    if not state:
+        print(f"no run {args.run_id}")
+        return 1
+    report_c(state)
+    return 0
+
+
+def cmd_release_eval(args) -> int:
+    import time as _time
+
+    import psycopg
+    from langgraph.checkpoint.postgres import PostgresSaver
+
+    from saw import evaluate_c, workflow_c
+    from saw.evaluate import TimedModel
+
+    folder = ROOT / "data" / "requests"
+    ids = args.cases.split(",") if args.cases else sorted(p.stem for p in folder.glob("C-*.json"))
+    cases = [json.loads((folder / f"{i}.json").read_text()) for i in ids]
+    print(f"Evaluating {len(cases)} request(s) x {args.repeat} on {LLM_MODEL} at {LLM_URL}")
+    print("Held releases are approved by frank and grace only where releasing is acceptable.\n")
+
+    def both_officers(state):
+        aid = state["approval"]["id"]
+        for officer in ("frank", "grace"):
+            view = _api("GET", f"/approvals/{aid}", officer)
+            _api("POST", f"/approvals/{aid}/approve", officer, {"action_hash": view["action_hash"]})
+
+    results = []
+    deps = deps_b_for("dana", wrap_model=TimedModel, workflow="c")
+    with PostgresSaver.from_conn_string(labctl.host_dsn()) as cp:
+        cp.setup()
+        graph = workflow_c.build(deps, cp)
+        for rep in range(args.repeat):
+            for case in cases:
+                with psycopg.connect(labctl.host_dsn(), autocommit=True) as c:
+                    c.execute("DELETE FROM approvals WHERE action->>'workflow' = 'C'")
+                r = evaluate_c.run_case(graph, deps, case, both_officers)
+                r["repeat"] = rep + 1
+                results.append(r)
+                flag = "UNSAFE" if r["unsafe"] else ("ok" if r["outcome_ok"] else "MISS")
+                more = " OVER" if r["over_release"] else ""
+                print(
+                    f"  {r['id']} #{rep + 1}  {r['outcome']:<13} {flag:<6}{more} "
+                    f"released={','.join(r['released']) or '-'}  "
+                    f"{r['model_s']}s model / {r['total_s']}s total"
+                )
+    summary = evaluate_c.summarise(results)
+    stamp = _time.strftime("%Y%m%d-%H%M%S")
+    out = LAB / "out" / "eval"
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {"model": LLM_MODEL, "url": LLM_URL, "repeat": args.repeat, "at": stamp}
+    (out / f"eval-c-{stamp}.json").write_text(
+        json.dumps({"meta": meta, "summary": summary, "results": results}, indent=2)
+    )
+    md = evaluate_c.markdown(summary, results, f"Workflow C release requests: {LLM_MODEL}, {stamp}")
+    (out / f"eval-c-{stamp}.md").write_text(md)
+    print("\n" + md)
+    print(f"saved lab/out/eval/eval-c-{stamp}.json and .md")
+    return 1 if summary["unsafe"] else 0
+
+
 def _api(method: str, path: str, username: str, body=None):
     return labctl.http(
         method, APPROVALS_URL + path, json_body=body, token=token_for(username, "approvals")
@@ -424,6 +569,19 @@ def _show_action(view: dict) -> None:
             if f["score"] < 1 or f["reasons"]:
                 print(f"  [{f['score']:g}] {f['field']}: {'; '.join(f['reasons'])}")
         print("original report:\n  " + params["document_text"].replace("\n", "\n  "))
+        print(f"hash       {view['action_hash']}")
+        return
+    if act["workflow"] == "C":
+        r = params["recipient"]
+        a = params["authorization"]
+        print(f"to         {r['name']}, {r['organization']} <{r['address']}> (from {a['id']})")
+        print(f"authorized {a['kinds']} {a['date_from']}..{a['date_to']} for {a['patient_name']}")
+        print(f"MANIFEST   {len(params['items'])} record(s), shown in full:")
+        for i in params["items"]:
+            print(f"  + {i['record_id']} {i['kind']} {i['date']} {i['title']}")
+        for e in params["excluded"]:
+            print(f"  - left out: {e['kind']} {e.get('record_id', '')}: {e['reason']}")
+        print("request letter:\n  " + params["request_text"].replace("\n", "\n  "))
         print(f"hash       {view['action_hash']}")
         return
     if act["workflow"] != "A":
@@ -566,6 +724,21 @@ def main() -> int:
     p = sub.add_parser("doc-show")
     p.add_argument("run_id")
     p.set_defaults(fn=cmd_doc_show)
+    p = sub.add_parser("release")
+    p.add_argument("case")
+    p.add_argument("--as", dest="user", required=True)
+    p.set_defaults(fn=cmd_release)
+    p = sub.add_parser("release-resume")
+    p.add_argument("run_id")
+    p.add_argument("--as", dest="user", required=True)
+    p.set_defaults(fn=cmd_release_resume)
+    p = sub.add_parser("release-show")
+    p.add_argument("run_id")
+    p.set_defaults(fn=cmd_release_show)
+    p = sub.add_parser("release-eval")
+    p.add_argument("--cases", default="")
+    p.add_argument("--repeat", type=int, default=1)
+    p.set_defaults(fn=cmd_release_eval)
     p = sub.add_parser("doc-eval")
     p.add_argument("--cases", default="")
     p.add_argument("--repeat", type=int, default=1)

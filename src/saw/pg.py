@@ -19,7 +19,7 @@ from typing import Any
 
 import psycopg
 
-from saw import approval_store, soc_events, soc_safety
+from saw import approval_store, records, soc_events, soc_safety
 from saw.canonical import canonical_json
 
 SCHEMA = """
@@ -64,6 +64,7 @@ def ensure_schema(conn: psycopg.Connection) -> None:
         conn.execute(approval_store.SCHEMA)
         conn.execute(soc_events.SCHEMA)
         conn.execute(soc_safety.SCHEMA)
+        records.ensure(conn)  # Workflow C (M4c): records, authorizations, releases
         if conn.execute("SELECT count(*) FROM matters").fetchone()[0] == 0:
             for row in SEED_MATTERS:
                 conn.execute("INSERT INTO matters VALUES (%s,%s,%s,%s)", row)

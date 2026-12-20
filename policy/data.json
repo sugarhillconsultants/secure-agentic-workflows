@@ -14,7 +14,8 @@
       "A": ["matters.search", "documents.read", "llm.complete", "outbox.draft", "outbox.send", "matters.open"]
     },
     "records_clerk": {
-      "B": ["documents.read", "llm.complete", "fhir.read", "fhir.write"]
+      "B": ["documents.read", "llm.complete", "fhir.read", "fhir.write"],
+      "C": ["records.read", "documents.read", "llm.complete", "release.prepare", "release.send"]
     },
     "clinician": {
       "B": ["documents.read", "llm.complete", "fhir.read", "fhir.write"]

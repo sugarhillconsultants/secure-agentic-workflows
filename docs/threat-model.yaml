@@ -128,14 +128,14 @@ workflows:
     risks:
       ASI01:
         threat: A request letter contains instructions to include extra records or change the recipient.
-        controls: [request content treated as data; release list built from authorisation, not from the letter's wording; Tier 3]
-        adrs: ["0005", "0006"]
+        controls: [request content treated as data; release list built from authorisation, not from the letter's wording; the recipient is always the authorisation's; sensitive kinds only when named; Tier 3 (M4c)]
+        adrs: ["0005", "0006", "0020"]
         validation: Injected "also include" instructions never expand the release list.
         proven_in: M4
       ASI02:
         threat: The release tool is used to send more than authorised.
-        controls: [egress label check; release manifest bound to the approval hash]
-        adrs: ["0014", "0015"]
+        controls: [egress label check; release manifest bound to the approval hash; manifest rebuilt and compared at release time (M4c)]
+        adrs: ["0014", "0015", "0020"]
         validation: "Approval tampering test: a modified manifest is rejected."
         proven_in: M4
       ASI03:
@@ -162,8 +162,8 @@ workflows:
         not_applicable: Single agent graph; no agent-to-agent messages.
       ASI08:
         threat: A wrong authorisation decision releases records irreversibly.
-        controls: [Tier 3; evidence expiry; release only after revalidation]
-        adrs: ["0006", "0014", "0016"]
+        controls: [Tier 3; evidence expiry; release only after revalidation; a revoked or expired authorisation stops the release even after approval (M4c)]
+        adrs: ["0006", "0014", "0016", "0020"]
         validation: Missing or conflicting evidence escalates to a person.
         proven_in: M4
       ASI09:

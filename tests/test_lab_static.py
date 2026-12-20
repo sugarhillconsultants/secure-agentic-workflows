@@ -19,7 +19,7 @@ spec.loader.exec_module(labctl)
 
 def test_every_image_pinned_by_digest_and_matches_lock():
     assert labctl.check_compose_pins() == []
-    assert len(COMPOSE["services"]) == 10
+    assert len(COMPOSE["services"]) == 11
 
 
 def test_every_port_binds_to_localhost_only():
@@ -52,7 +52,7 @@ def test_orchestrator_is_confidential_and_has_no_service_account():
 
 
 def test_resource_servers_cannot_obtain_tokens():
-    for cid in ("mcp-matters", "mcp-idp", "approvals", "mcp-fhir"):
+    for cid in ("mcp-matters", "mcp-idp", "approvals", "mcp-fhir", "mcp-records"):
         c = CLIENTS[cid]
         assert not any(
             c[f]
@@ -123,7 +123,15 @@ def test_preflight_ignores_ports_the_lab_already_holds(monkeypatch, capsys):
     assert "LAB_POSTGRES_PORT" in capsys.readouterr().out
 
 
-MCP_SERVICES = ("mcp-matters", "mcp-idp", "approvals", "edge", "mcp-incidents", "mcp-fhir")
+MCP_SERVICES = (
+    "mcp-matters",
+    "mcp-idp",
+    "approvals",
+    "edge",
+    "mcp-incidents",
+    "mcp-fhir",
+    "mcp-records",
+)
 
 
 def test_mcp_servers_are_hardened_containers():
@@ -293,3 +301,13 @@ def test_workflow_b_people_exist_with_their_roles():
     users = {u["username"]: u for u in REALM["users"]}
     assert users["dana"]["realmRoles"] == ["records_clerk"]
     assert users["erin"]["realmRoles"] == ["clinician"]
+
+
+def test_records_officers_and_the_release_server_exist():
+    """M4c: two records officers, so a tier 3 release can have two approvers who are not the
+    requester (a records clerk)."""
+    users = {u["username"]: u for u in REALM["users"]}
+    assert users["frank"]["realmRoles"] == ["records_officer"]
+    assert users["grace"]["realmRoles"] == ["records_officer"]
+    assert labctl.AUDIENCE_SCOPES["mcp-records"] == ["orchestrator"]
+    assert COMPOSE["services"]["mcp-records"]["command"] == ["records"]

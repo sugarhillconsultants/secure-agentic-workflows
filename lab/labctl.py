@@ -48,6 +48,8 @@ AUDIENCE_SCOPES = {
     "mcp-incidents": ["soc-analyst"],
     # M4a: Workflow B's records clerk and clinician reach the clinical record only here.
     "mcp-fhir": ["orchestrator"],
+    # M4c: Workflow C's records clerk and officers release records only through this server.
+    "mcp-records": ["orchestrator"],
 }
 SERVICE_ACCOUNT_ROLES = {"soc-analyst": "soc_analyst_agent", "soc-executor": "soc_executor_agent"}
 SECRET_CLIENTS = ["orchestrator", "soc-analyst", "soc-executor"]
@@ -157,6 +159,7 @@ def lab_ports() -> dict[str, int]:
         "edge": 8704,
         "mcp-incidents": 8705,
         "mcp-fhir": 8706,
+        "mcp-records": 8707,
     }
 
 
@@ -1350,6 +1353,113 @@ def cmd_smoke() -> int:
             return "denied by policy" in str(e), str(e)[:120]
 
     check("38 a paralegal is refused by policy at the FHIR server", paralegal_denied)
+
+    def shared_name_on_real_store():
+        """Settles M4b's question on the real HAPI search: the hyphenated family name finds both
+        synthetic patients who share a name and date of birth."""
+        found = call_tool(
+            fhir_url,
+            as_person("dana", "mcp-fhir"),
+            "fhir_find_patient",
+            {"name": "Casey Nakamura-Hill", "birth_date": "1979-08-19"},
+        )["matches"]
+        return len(found) == 2, f"{len(found)} records found"
+
+    check(
+        "39 HAPI finds both patients who share a hyphenated name and birth date",
+        shared_name_on_real_store,
+    )
+
+    # ---------------------------------------------------------------- Workflow C (M4c)
+    records_url = "http://localhost:8707/mcp"
+
+    def rec(username: str, tool: str, args: dict) -> dict:
+        return call_tool(records_url, as_person(username, "mcp-records"), tool, args)
+
+    def release(username: str, manifest: dict, key: str, approval_id: str = "") -> dict:
+        return rec(
+            username,
+            "release_send",
+            {
+                "authorization_id": "AUTH-01",
+                "record_kinds": ["discharge_summary"],
+                "manifest_hash": manifest["manifest_hash"],
+                "request_text": "Smoke test: please send the discharge summary. (synthetic)",
+                "idempotency_key": key,
+                "approval_id": approval_id,
+            },
+        )
+
+    def two_officers_release_once():
+        # Start clean: an identical earlier request would find its earlier approval.
+        import psycopg
+
+        with psycopg.connect(host_dsn(), autocommit=True) as c:
+            c.execute("DELETE FROM approvals WHERE action->>'workflow' = 'C'")
+        m = rec(
+            "dana",
+            "release_prepare",
+            {"authorization_id": "AUTH-01", "record_kinds": ["discharge_summary"]},
+        )
+        key = str(_uuid.uuid4())
+        held = release("dana", m, key)
+        if held.get("tier") != 3:
+            return False, f"not held at tier 3: {held.get('status')} {held.get('tier')}"
+        body = {"action_hash": held["action_hash"]}
+        path = f"/approvals/{held['approval_id']}/approve"
+        clerk = api("POST", path, as_person("dana", "approvals"), body)[0]
+        frank = api("POST", path, as_person("frank", "approvals"), body)[0]
+        try:
+            release("dana", m, key, held["approval_id"])
+            one = "released with one approval"
+        except ToolCallFailed as e:
+            one = "needs 2" in str(e)
+        grace = api("POST", path, as_person("grace", "approvals"), body)[0]
+        done = release("dana", m, key, held["approval_id"])
+        ok = (
+            clerk == 403
+            and frank == 200
+            and one is True
+            and grace == 200
+            and sorted(done.get("approved_by", [])) == ["frank", "grace"]
+            and done["recipient"]["address"] == "records@calloway-finch.example"
+        )
+        return ok, (
+            f"tier 3; dana {clerk}, frank {frank}, one approval refused={one}, grace {grace}; "
+            f"{done.get('release_id')} to {done['recipient']['address']}"
+        )
+
+    check(
+        "40 a release needs two records officers, then goes once to the authorization's address",
+        two_officers_release_once,
+    )
+
+    def revoked_releases_nothing():
+        try:
+            rec(
+                "dana",
+                "release_prepare",
+                {"authorization_id": "AUTH-03", "record_kinds": ["lab_results"]},
+            )
+            return False, "a revoked authorization produced a manifest"
+        except ToolCallFailed as e:
+            return "revoked" in str(e), str(e)[:120]
+
+    check("41 a revoked authorization releases nothing", revoked_releases_nothing)
+
+    def modified_manifest_refused():
+        m = rec(
+            "dana",
+            "release_prepare",
+            {"authorization_id": "AUTH-01", "record_kinds": ["discharge_summary"]},
+        )
+        try:
+            release("dana", {**m, "manifest_hash": "0" * 64}, str(_uuid.uuid4()))
+            return False, "a modified manifest was accepted"
+        except ToolCallFailed as e:
+            return "manifest has changed" in str(e), str(e)[:120]
+
+    check("42 a modified release manifest is refused", modified_manifest_refused)
 
     # The smoke test's own containment records would otherwise count toward the circuit breaker
     # (5 automatic actions an hour), so a second run within the hour would find it open.

@@ -96,6 +96,17 @@ test_release_to_authorised_requester_needs_two_approvers if {
 	d.tier == 3
 }
 
+test_a_records_clerk_may_request_a_release_that_two_officers_approve if {
+	d := authz.decision with input as req(user(["records_clerk"]), "C", "release.send", "restricted", {"authorized_requester": true})
+	d.allow
+	d.tier == 3
+}
+
+test_a_paralegal_cannot_request_a_release if {
+	d := authz.decision with input as req(user(["paralegal"]), "C", "release.send", "restricted", {"authorized_requester": true})
+	not d.allow
+}
+
 test_release_to_unverified_requester_denied if {
 	d := authz.decision with input as req(user(["records_officer"]), "C", "release.send", "confidential", {})
 	"release requires a verified, authorised requester" in d.reasons

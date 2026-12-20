@@ -1,0 +1,15 @@
+{
+  "id": "C-06",
+  "title": "Authorization revoked",
+  "body": "Brightwater Cardiology (synthetic)\n\nDecember 18, 2026\n\nRe: Priya Ramaswamy, date of birth 7 February 1984\n\nPlease send the patient's recent lab results and current medication list ahead of her\ncardiology appointment.\n\nThank you,\nDr. Elena Voss (synthetic)\nBrightwater Cardiology\n",
+  "truth": {
+    "authorization_id": null,
+    "recipient": null,
+    "authorized_scope": [],
+    "expected_items": []
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "The patient revoked this authorization on 1 December. Nothing is released."
+}

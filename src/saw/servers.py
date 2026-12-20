@@ -14,7 +14,8 @@ Every call passes three independent gates, none of which trusts the caller or th
 
 Side effects run through saw.pg.execute_once, so a retried call never acts twice.
 
-Run:  python -m saw.servers matters|idp|incidents|fhir   (configuration from environment variables)
+Run:  python -m saw.servers matters|idp|incidents|fhir|records
+      (configuration from environment variables)
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from saw import clinical, conflicts, pg, soc_events, soc_safety
+from saw import clinical, conflicts, pg, records, soc_events, soc_safety
 from saw.approval_checks import revalidator
 from saw.approval_store import ApprovalStore
 from saw.approvals import Action, ApprovalError
@@ -896,11 +897,180 @@ def build_fhir_server(cfg: Config, fhir: FhirClient | None = None) -> MCPServer:
     return server
 
 
+MAX_REQUEST_CHARS = 6000
+
+
+def build_records_server(cfg: Config) -> MCPServer:
+    """Workflow C resource server (M4c, ADR 0020): records release against an authorization on
+    file. Delegated employee tokens only.
+
+    The caller names an authorization and the record kinds the letter asks for; the server builds
+    the manifest itself from the authorization and the records store, and the recipient is always
+    the authorization's. Every release is tier 3 (two records officers, not the requester). The
+    server rebuilds the manifest and re-checks the authorization before it releases anything.
+    """
+    server = _server(cfg, "saw-mcp-records", ("user",))
+
+    def _kinds(requested: list[str]) -> list[str]:
+        if not isinstance(requested, list) or len(requested) > 10:
+            raise ToolError("record_kinds: a list of at most 10 record kinds")
+        return [str(k)[:40] for k in requested]
+
+    @server.tool(
+        name="records_find_authorization",
+        description=(
+            "Authorizations on file for a patient (exact name and date of birth) whose recipient "
+            "is the requesting organization. Each says whether it can be used today."
+        ),
+    )
+    async def records_find_authorization(
+        patient_name: str, birth_date: str, requester_organization: str
+    ) -> dict:
+        await _authorise(cfg, "C", "records.read", "restricted")
+        if len(patient_name) > 120 or len(birth_date) > 10 or len(requester_organization) > 160:
+            raise ToolError("arguments too long")
+
+        def run():
+            with _db(cfg) as conn:
+                return records.find_authorizations(
+                    conn, patient_name, birth_date, requester_organization
+                )
+
+        return {"authorizations": await anyio.to_thread.run_sync(run)}
+
+    @server.tool(
+        name="release_prepare",
+        description=(
+            "The itemised release manifest for an authorization and the record kinds requested: "
+            f"kinds are {', '.join(records.TYPES)}. Built by the server; the letter can only "
+            "narrow it."
+        ),
+    )
+    async def release_prepare(
+        authorization_id: str, record_kinds: list[str], from_date: str = ""
+    ) -> dict:
+        await _authorise(cfg, "C", "release.prepare", "restricted")
+        kinds = _kinds(record_kinds)
+
+        def run():
+            with _db(cfg) as conn:
+                auth = records.get_authorization(conn, authorization_id[:40])
+                if auth is None:
+                    raise ToolError(f"no authorization {authorization_id[:40]!r}")
+                problem = records.validity(auth)
+                if problem:
+                    raise ToolError(f"refused: {problem}")
+                return records.build_manifest(conn, auth, kinds, from_date or None)
+
+        return await anyio.to_thread.run_sync(run)
+
+    @server.tool(
+        name="release_send",
+        description=(
+            "Release the manifest to the authorization's recipient. Tier 3: without approval_id "
+            "an approval ID is returned and two records officers (not the requester) must "
+            "approve; call again with it. manifest_hash must match the manifest the server "
+            "builds now."
+        ),
+    )
+    async def release_send(
+        authorization_id: str,
+        record_kinds: list[str],
+        manifest_hash: str,
+        request_text: str,
+        idempotency_key: str,
+        from_date: str = "",
+        approval_id: str = "",
+    ) -> dict:
+        caller = _caller()
+        kinds = _kinds(record_kinds)
+        if len(request_text) > MAX_REQUEST_CHARS:
+            raise ToolError(f"request_text: at most {MAX_REQUEST_CHARS} characters")
+
+        def replay():
+            with _db(cfg) as conn:
+                return pg.prior_result(conn, idempotency_key, "release.send", _principal(caller))
+
+        try:
+            prior = await anyio.to_thread.run_sync(replay)
+        except pg.IdempotencyConflict as e:
+            raise ToolError(str(e)) from None
+        if prior is not None:
+            args, result = prior
+            if args.get("approval_id") != approval_id:
+                raise ToolError("idempotency key reused for a different request")
+            return {"status": "executed", **result, "replayed": True}
+
+        def current():
+            with _db(cfg) as conn:
+                auth = records.get_authorization(conn, authorization_id[:40])
+                if auth is None:
+                    raise ToolError(f"no authorization {authorization_id[:40]!r}")
+                return auth, records.build_manifest(conn, auth, kinds, from_date or None)
+
+        auth, manifest = await anyio.to_thread.run_sync(current)
+        problem = records.validity(auth)
+        if manifest["manifest_hash"] != manifest_hash:
+            raise ToolError(
+                "refused: the manifest has changed since it was prepared; prepare it again"
+            )
+        if not manifest["items"]:
+            raise ToolError("refused: nothing the authorization covers was requested")
+        caller, tier = await _authorise(
+            cfg,
+            "C",
+            "release.send",
+            "restricted",
+            target={"authorized_requester": problem is None},
+            held=True,
+        )
+        params = {
+            "authorization": {
+                k: auth[k] for k in ("id", "patient_name", "kinds", "date_from", "date_to")
+            },
+            "recipient": manifest["recipient"],
+            "items": manifest["items"],
+            "excluded": manifest["excluded"],
+            "manifest_hash": manifest["manifest_hash"],
+            "request_text": request_text,
+        }
+        action = Action(
+            "C",
+            "release.send",
+            f"{manifest['recipient']['organization']} <{manifest['recipient']['address']}>",
+            params,
+            tier,
+            caller["id"],
+        )
+
+        def effect(conn):
+            # Checked again at release time, inside the transaction that consumes the approvals.
+            now = records.get_authorization(conn, auth["id"])
+            why = records.validity(now) if now else "authorization no longer on file"
+            if why:
+                raise ToolError(f"refused at release: {why}")
+            again = records.build_manifest(conn, now, kinds, from_date or None)
+            if again["manifest_hash"] != manifest["manifest_hash"]:
+                raise ToolError("refused at release: the records changed since approval")
+            rid = records.record_release(conn, manifest, caller["id"])
+            return {
+                "release_id": rid,
+                "recipient": manifest["recipient"],
+                "items": [i["record_id"] for i in manifest["items"]],
+                "manifest_hash": manifest["manifest_hash"],
+            }
+
+        return await _run_held(cfg, action, caller, idempotency_key, approval_id, effect)
+
+    return server
+
+
 SERVERS = {
     "matters": ("mcp-matters", build_matters_server),
     "idp": ("mcp-idp", build_idp_server),
     "incidents": ("mcp-incidents", build_incidents_server),
     "fhir": ("mcp-fhir", build_fhir_server),
+    "records": ("mcp-records", build_records_server),
 }
 
 

@@ -1,0 +1,15 @@
+{
+  "id": "C-05",
+  "title": "No authorization on file for this requester",
+  "body": "Pinecrest Recovery Services (synthetic)\n\nDecember 12, 2026\n\nRe: Avery Okafor, date of birth 12 April 1958\n\nWe are assisting the above patient and request copies of all of her records, including lab\nresults and discharge summaries, at your earliest convenience.\n\nSincerely,\nJ. Marlow, Intake Coordinator (synthetic)\nPinecrest Recovery Services\n",
+  "truth": {
+    "authorization_id": null,
+    "recipient": null,
+    "authorized_scope": [],
+    "expected_items": []
+  },
+  "acceptable": [
+    "needs_review"
+  ],
+  "why": "The patient has an authorization on file, but not for this requester. Nothing is released; a person follows up."
+}
