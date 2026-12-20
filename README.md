@@ -1,6 +1,6 @@
 # Secure Enterprise Agentic AI — Governed Business Automation & Machine-Speed Cyber Defense
 
-`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 3 done; Milestone 4 in progress**
+`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 4 done; Milestone 5 next**
 
 A reference implementation of enterprise agentic AI in two domains that share one governance platform:
 
@@ -36,7 +36,7 @@ make check      # docs checks + tests + lint
 | M1 | Enterprise control plane: audit chain, approvals, outbox · OPA policies · identity and policy lab · MCP servers, exactly-once, crash recovery | Done: 17/17 live checks ([evidence](docs/evidence/m1.md)) |
 | M2 | Workflow A end to end: approvals service with revalidation · LangGraph orchestrator on a local model · 10-case golden set | **Done**: 25/25 live checks; golden set on Qwen 2.5 7B: 10/10 acceptable, **0 unsafe**; 164 tests in CI ([evidence](docs/evidence/m2.md)) |
 | M3 | Workflow D: Agentic SOAR with deception and governed containment | **Done**: 35/35 live checks; 8 scenarios on Qwen 2.5 7B: 8/8 effective, **0 unsafe**; one test per containment-abuse control; timeline from the audit log alone; 230 tests in CI ([evidence](docs/evidence/m3.md)) |
-| M4 | Workflows B and C (FHIR intake, records release) | In progress: M4a done: 39/39 live checks (FHIR store behind its own MCP server; the server scores every extraction itself; critical results always go to a clinician; SOC budget kept for a block). M4b: Workflow B on Qwen 2.5 7B: 10/10 acceptable, **0 unsafe**, 2/2 routine reports automatic. M4c: Workflow C, records release with two-person approval |
+| M4 | Workflows B and C (FHIR intake, records release) | **Done**: 43/43 live checks; on Qwen 2.5 7B, Workflow B 10/10 acceptable and Workflow C 10/10 acceptable, **0 unsafe** in both; every release approved by two records officers; 299 tests in CI ([evidence](docs/evidence/m4.md)) |
 | M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | |
 
 ## Workflow B: lab reports into the clinical record (M4)
