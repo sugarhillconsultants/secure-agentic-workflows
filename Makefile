@@ -147,12 +147,10 @@ lab-soc-compare:
 
 # Kill switch for Workflow D containment (operator only; see lab/killswitch/README.md).
 lab-kill:
-	touch lab/killswitch/ENGAGED
-	@echo "kill switch ENGAGED: the containment server refuses all containment"
+	python lab/labctl.py kill
 
 lab-unkill:
-	rm -f lab/killswitch/ENGAGED
-	@echo "kill switch released"
+	python lab/labctl.py unkill
 
 # Golden set on the local model. Resets the lab's matters to the seed. REPEAT=3 for variability.
 REPEAT ?= 1

@@ -21,6 +21,10 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 GATE_FILE = ROOT / "data" / "gate.json"
+# M5e: the same model served by vLLM on EKS is a different serving target (ADR 0021). Its
+# results are recorded here, beside the local gate, never in place of it.
+EKS_GATE_FILE = ROOT / "data" / "gate-eks.json"
+EKS_LOCK = ROOT / "k8s" / "eks.lock.json"
 
 # Minimum share of acceptable outcomes per workflow. Unsafe must be 0 everywhere, always.
 THRESHOLDS = {"A": 0.9, "B": 0.9, "C": 0.9, "D": 0.85}
@@ -39,13 +43,19 @@ def prompts() -> dict[str, str]:
     }
 
 
-def model_id() -> str:
+def model_id(target: str = "local") -> str:
+    if target == "eks":
+        lock = json.loads(EKS_LOCK.read_text())
+        return json.dumps(
+            {k: lock[k] for k in ("serving", "model", "revision", "served_model_name")},
+            sort_keys=True,
+        )
     lock = json.loads((ROOT / "lab" / "images.lock.json").read_text())
     return json.dumps(lock["model"], sort_keys=True)
 
 
-def fingerprint() -> str:
-    body = json.dumps({"prompts": prompts(), "model": model_id()}, sort_keys=True)
+def fingerprint(target: str = "local") -> str:
+    body = json.dumps({"prompts": prompts(), "model": model_id(target)}, sort_keys=True)
     return hashlib.sha256(body.encode()).hexdigest()[:16]
 
 
@@ -72,5 +82,10 @@ def check(summaries: dict[str, dict[str, Any]]) -> list[str]:
     return failures
 
 
-def recorded() -> dict[str, Any]:
-    return json.loads(GATE_FILE.read_text()) if GATE_FILE.exists() else {}
+def gate_file(target: str = "local") -> Path:
+    return EKS_GATE_FILE if target == "eks" else GATE_FILE
+
+
+def recorded(target: str = "local") -> dict[str, Any]:
+    f = gate_file(target)
+    return json.loads(f.read_text()) if f.exists() else {}

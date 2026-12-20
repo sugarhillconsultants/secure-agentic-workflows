@@ -1,0 +1,53 @@
+# Network isolation, the cluster's version of lab/compose.yaml's networks. Enforced by the VPC
+# CNI's network policy agent (turned on in self-hosted-llm-platform for M5e); smoke check E1
+# proves it is enforced, not just declared. Policies add up, so each pod is selected by exactly
+# one ingress policy. Port-forwards from the operator's machine enter the pod directly and are
+# not subject to these policies, which is why no port-forward is ever opened to the FHIR store.
+
+# The FHIR store: only the FHIR MCP server may connect, and the store may connect to nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: fhir-only-from-mcp-fhir
+spec:
+  podSelector:
+    matchLabels: {app: fhir}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: mcp-fhir}
+      ports:
+        - {port: 8080}
+  egress: []
+---
+# Postgres: only the lab's servers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-only-from-servers
+spec:
+  podSelector:
+    matchLabels: {app: postgres}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {saw.lab/db-client: "true"}
+      ports:
+        - {port: 5432}
+---
+# Everything else in the namespace: reachable only from inside the namespace (nothing from the
+# platform's other namespaces).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rest-only-from-namespace
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: NotIn, values: [fhir, postgres]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}

@@ -1,0 +1,10 @@
+{
+  "_comment": "The EKS serving target (M5e). The model is served by self-hosted-llm-platform's vLLM; these must match that repo's k8s/vllm (kustomization.yaml and deployment.yaml). Results on this target are recorded separately from the local Docker Model Runner gate (ADR 0021).",
+  "serving": "vLLM v0.34.0 on EKS (self-hosted-llm-platform, Karpenter GPU node g6/g5)",
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "served_model_name": "qwen2.5-7b-instruct",
+  "namespace": "llm",
+  "service": "vllm",
+  "local_port": 18000
+}

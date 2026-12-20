@@ -22,3 +22,4 @@
 | [0018](0018-model-extracts-code-decides.md) | The model extracts, code decides, the resource server re-checks |
 | [0019](0019-clinical-extraction-and-critical-results.md) | Clinical extraction: the record server scores confidence; critical results always reach a clinician |
 | [0020](0020-records-release-the-letter-only-narrows.md) | Records release: the authorization decides, the letter only narrows, two officers approve |
+| [0021](0021-eks-evidence-run.md) | The EKS evidence run reuses the platform cluster; the lab's guarantees carry over |

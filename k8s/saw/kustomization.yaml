@@ -1,0 +1,17 @@
+# The lab on EKS (M5e, ADR 0021). Applied by scripts/eks-deploy.sh, which also creates the
+# saw-env Secret (from lab/.env), the saw-realm and saw-policy ConfigMaps (from this checkout)
+# and fills in the server image's digest.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: saw
+labels:
+  - pairs: {app.kubernetes.io/part-of: saw-lab}
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - networkpolicy.yaml
+  - postgres.yaml
+  - keycloak.yaml
+  - opa.yaml
+  - fhir.yaml
+  - servers.yaml

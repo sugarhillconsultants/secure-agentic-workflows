@@ -1,0 +1,29 @@
+# ADR 0021: The EKS evidence run reuses the platform cluster; the lab's guarantees carry over
+
+## Status
+
+Accepted (Milestone 5, 2026-12-20)
+
+## Context
+
+Milestones 1 to 5 ran on a laptop: Docker Compose and Docker Model Runner. M5 closes with an evidence run on AWS with a GPU, to show the controls don't depend on the laptop. The companion project self-hosted-llm-platform already builds an EKS cluster with Karpenter GPU nodes and serves the same model (Qwen2.5-7B-Instruct, pinned by commit) with vLLM, loaded from S3, with a tested teardown. A second cluster would cost more and prove less.
+
+Moving the lab must not quietly drop a guarantee the local lab gives: the FHIR store reachable only through the FHIR MCP server, images pinned by digest, secrets kept out of the repo, a kill switch only the operator can set, and no AWS account ID in committed files.
+
+## Decision
+
+- **Reuse the platform's cluster.** Bring it up with its own scripts (`up.sh`, then `vllm-smoke.sh --keep` for the model) and tear it down with them (`down.sh`, `whats-running.sh`). The platform turns on the VPC CNI's network policy agent, so NetworkPolicies are enforced.
+- **The lab runs in its own namespace, `saw`** (`k8s/saw`), with the same services, environment and hardening as `lab/compose.yaml`. `tests/test_eks_static.py` keeps the two in step. No pod gets a service account token, and none needs AWS access.
+- **Isolation as NetworkPolicy, proven, not declared.** Only the FHIR MCP server may reach the FHIR store, and the store may reach nothing. Only the lab's servers may reach Postgres. Nothing outside the namespace may reach the rest. Each pod is selected by exactly one ingress policy, because policies add up. Smoke check E1 proves enforcement on the running cluster. No port-forward is ever opened to the FHIR store.
+- **The server image is built from one commit** for linux/amd64 and pushed to an ECR repository with immutable tags and scan on push. It is deployed by digest. The deploy refuses uncommitted changes and records the commit; the gate refuses to run if the running image isn't that commit's.
+- **The kill switch** is a file in a volume the containment server mounts read-only. Only a sidecar with no ports can write it, so engaging it takes `kubectl exec` rights: an operator's, not the lab's.
+- **The lab CLIs run unchanged** from the operator's machine through port-forwards bound to 127.0.0.1 on the usual ports, with `SAW_LAB_TARGET=eks` (`lab/target.py`). The EKS Keycloak's client secrets go to their own file, so the local lab's are never overwritten.
+- **vLLM on EKS is a different serving target** from Docker Model Runner, even with the same model. Its results go to `data/gate-eks.json`, fingerprinted with `k8s/eks.lock.json`. They never replace `data/gate.json`, which CI enforces.
+- **The run is one session.** State is in emptyDir volumes and is gone when the namespace is deleted. `scripts/eks-down.sh` deletes the namespace and the ECR repository and verifies both are gone; the platform's `whats-running.sh` must then report nothing billing. The cost is recorded in the M5 evidence.
+
+## Consequences
+
+- The evidence shows the same controls on a second runtime with a GPU-served model, for about $3–5 a session, using a teardown already proven in the platform project.
+- Port-forwards bypass NetworkPolicy, as everywhere in Kubernetes. That is acceptable for an operator's lab session and is why the FHIR store gets none. A production deployment would put the orchestrator in the cluster, behind its own policies, with no port-forwards at all.
+- Postgres keeps its root-starting entrypoint, as locally, so the namespace enforces the baseline Pod Security profile and warns on restricted. Every other pod meets restricted.
+- Keycloak runs in dev mode with an in-memory realm, as locally. This is a lab, not a reference production identity deployment.

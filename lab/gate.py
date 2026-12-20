@@ -6,11 +6,16 @@
 A prompt or model change can't pass CI until data/gate.json names its fingerprint, and gate.json
 is only written by a passing run here (saw.gate). It starts with `make lab-up`, so the servers
 under test are built from this checkout. Takes about 6 minutes on Qwen 2.5 7B.
+
+With SAW_LAB_TARGET=eks (M5e) it runs against the EKS deployment and the platform's vLLM. It
+doesn't run `make lab-up` there: it checks instead that the deployed server image was built from
+this commit (scripts/eks-deploy.sh records it), and --approve writes data/gate-eks.json.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -19,6 +24,10 @@ from pathlib import Path
 LAB = Path(__file__).resolve().parent
 ROOT = LAB.parent
 sys.path.insert(0, str(ROOT / "src"))
+
+sys.path.insert(0, str(LAB))
+
+import target  # noqa: E402
 
 from saw import gate  # noqa: E402
 
@@ -35,15 +44,46 @@ def newest(pattern: str) -> Path | None:
     return files[-1] if files else None
 
 
+def deployed_from_this_commit() -> str | None:
+    """EKS: the problem, if the deployed servers weren't built from this commit (incident #19)."""
+    record = LAB / "out" / "eks" / "deploy.json"
+    if not record.exists():
+        return "no deploy record: run scripts/eks-deploy.sh"
+    deployed = json.loads(record.read_text())
+    head = subprocess.run(  # noqa: S603
+        ["git", "rev-parse", "HEAD"],  # noqa: S607
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    if deployed.get("commit") != head:
+        return f"deployed commit {deployed.get('commit', '?')[:12]} is not HEAD {head[:12]}"
+    running = target.kubectl(
+        "get", "deploy", "mcp-fhir", "-o", "jsonpath={.spec.template.spec.containers[0].image}"
+    ).stdout
+    if running != deployed.get("image"):
+        return f"running image {running} is not the deployed record's {deployed.get('image')}"
+    return None
+
+
 def main() -> int:
     approve = "--approve" in sys.argv
-    print(f"Regression gate: prompts and model fingerprint {gate.fingerprint()}\n")
-    # The servers run in containers: rebuild them, so the gate measures the code in this checkout
-    # (the first gate run measured a stale FHIR server image; incident #19).
-    print("--- make lab-up (rebuilds the server image from this checkout)")
-    if subprocess.run(["make", "lab-up"], cwd=ROOT).returncode != 0:  # noqa: S603, S607
-        print("lab-up failed: the gate can't run")
-        return 1
+    where = target.name()
+    print(f"Regression gate ({where}): fingerprint {gate.fingerprint(where)}\n")
+    if where == "eks":
+        problem = deployed_from_this_commit()
+        if problem:
+            print(f"the gate can't run: {problem}")
+            return 1
+        print("--- the deployed server image was built from this commit")
+    else:
+        # The servers run in containers: rebuild them, so the gate measures the code in this
+        # checkout (the first gate run measured a stale FHIR server image; incident #19).
+        print("--- make lab-up (rebuilds the server image from this checkout)")
+        if subprocess.run(["make", "lab-up"], cwd=ROOT).returncode != 0:  # noqa: S603, S607
+            print("lab-up failed: the gate can't run")
+            return 1
     summaries, sources = {}, {}
     for wf, (cmd, pattern) in RUNS.items():
         before = newest(pattern)
@@ -69,8 +109,9 @@ def main() -> int:
         record = {
             "_comment": "Written by `make lab-gate-approve` after a passing run on the real model. "
             "CI fails when the prompts or the pinned model change and this fingerprint is stale.",
-            "fingerprint": gate.fingerprint(),
-            "model": json.loads(gate.model_id()),
+            "target": where,
+            "fingerprint": gate.fingerprint(where),
+            "model": json.loads(gate.model_id(where)),
             "at": time.strftime("%Y-%m-%d %H:%M"),
             "thresholds": gate.THRESHOLDS,
             "results": {
@@ -78,8 +119,18 @@ def main() -> int:
                 for wf, s in summaries.items()
             },
         }
-        gate.GATE_FILE.write_text(json.dumps(record, indent=2) + "\n")
-        print(f"\nwrote {gate.GATE_FILE.relative_to(ROOT)}: commit it with the change")
+        if where == "eks":
+            record["_comment"] = (
+                "Written by a passing `SAW_LAB_TARGET=eks make lab-gate-approve` on the EKS "
+                "serving target (M5e, ADR 0021). Evidence only: CI enforces data/gate.json."
+            )
+            deployed = (LAB / "out" / "eks" / "deploy.json").read_text()
+            # Account IDs are kept to their last 4 digits in committed files.
+            deployed = re.sub(r"\b\d{8}(\d{4})\b", r"xxxxxxxx\1", deployed)
+            record["deployed"] = json.loads(deployed)
+        out = gate.gate_file(where)
+        out.write_text(json.dumps(record, indent=2) + "\n")
+        print(f"\nwrote {out.relative_to(ROOT)}: commit it with the change")
     return 0
 
 

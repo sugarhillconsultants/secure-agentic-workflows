@@ -6,6 +6,10 @@
     python lab/labctl.py bootstrap   configure Keycloak via its admin API (idempotent)
     python lab/labctl.py smoke       prove the identity, policy and server guarantees end to end
     python lab/labctl.py crash       kill the orchestrator mid-action; prove exactly-once
+    python lab/labctl.py kill        engage the containment kill switch (local or EKS)
+    python lab/labctl.py unkill      release it
+
+With SAW_LAB_TARGET=eks every command talks to the EKS deployment (lab/target.py, M5e).
 
 Standard library only for HTTP, so it runs before anything else is installed (except the
 token verifier, which is this repo's own saw.tokens).
@@ -27,8 +31,12 @@ from pathlib import Path
 
 LAB = Path(__file__).resolve().parent
 ROOT = LAB.parent
+sys.path.insert(0, str(LAB))
+
+import target  # noqa: E402  (local lab or EKS, M5e)
+
 ENV_FILE = LAB / ".env"
-SECRETS_FILE = LAB / ".secrets.json"
+SECRETS_FILE = target.secrets_file()
 LOCK = json.loads((LAB / "images.lock.json").read_text())
 KC = "http://localhost:8080"
 REALM = "saw"
@@ -576,6 +584,18 @@ def opa_policy_drift() -> list[str]:
     return problems
 
 
+def cmd_kill() -> int:
+    target.kill_engage()
+    print(f"kill switch ENGAGED ({target.name()}): the containment server refuses all containment")
+    return 0
+
+
+def cmd_unkill() -> int:
+    target.kill_release()
+    print(f"kill switch released ({target.name()})")
+    return 0
+
+
 def cmd_smoke() -> int:
     sys.path.insert(0, str(ROOT / "src"))
     from saw.tokens import TokenRejected, TokenVerifier, http_jwks_fetcher
@@ -752,7 +772,15 @@ def cmd_smoke() -> int:
     check("10 OPA server fails closed on missing input (incident #4)", opa_denies_missing_budget)
 
     def pins_ok():
-        problems = check_compose_pins() + check_model_pin()
+        if target.is_eks():
+            models = [m["id"] for m in http("GET", f"{target.llm_defaults()[0]}/models")["data"]]
+            problems = (
+                target.check_manifest_pins(LOCK["images"])
+                + target.check_deployed_pins(LOCK["images"])
+                + target.served_model_problems(models)
+            )
+        else:
+            problems = check_compose_pins() + check_model_pin()
         return not problems, "; ".join(problems) or "all pinned"
 
     check("11 images and model match the lock", pins_ok)
@@ -1129,7 +1157,6 @@ def cmd_smoke() -> int:
         with a delay, so the switch is polled, not assumed instant. Both directions must take
         effect within KILL_SWITCH_MAX_S.
         """
-        switch = LAB / "killswitch" / "ENGAGED"
         incident, _ = plant_incident()
         probe = {"incident_id": incident, "resource": "decoy-admin", "expires_in_s": 300}
 
@@ -1155,11 +1182,11 @@ def cmd_smoke() -> int:
                     return False
                 raise
 
-        switch.touch()
+        target.kill_engage()
         try:
             t_engage = wait_until(engaged_now)
         finally:
-            switch.unlink(missing_ok=True)
+            target.kill_release()
         t_release = wait_until(released_now)
         if released.get("containment_id"):
             contain("containment_lift", containment_id=released["containment_id"])
@@ -1170,6 +1197,22 @@ def cmd_smoke() -> int:
         )
 
     check("31 the operator's kill switch stops containment; releasing it restores it", kill_switch)
+
+    if target.is_eks():
+        # M5e: on the cluster, the FHIR store's isolation is a NetworkPolicy. Prove it is
+        # enforced: the FHIR MCP server reaches the store, another server in the same namespace
+        # can't, and the store can't reach out.
+        def fhir_isolated():
+            store = "http://fhir:8080/fhir/metadata"
+            from_fhir_server = target.can_reach("mcp-fhir", "server", store)
+            from_records = target.can_reach("mcp-records", "server", store)
+            ok = from_fhir_server and not from_records
+            return ok, (
+                f"mcp-fhir reaches the store: {from_fhir_server}; "
+                f"mcp-records reaches it: {from_records}"
+            )
+
+        check("E1 only the FHIR MCP server can reach the FHIR store (enforced)", fhir_isolated)
 
     # ---------------------------------------------------------- M3b: analyst, SOC-lead approval
     incidents_url = "http://localhost:8705/mcp"
@@ -1482,6 +1525,8 @@ if __name__ == "__main__":
         "preflight": cmd_preflight,
         "pins": cmd_pins,
         "bootstrap": cmd_bootstrap,
+        "kill": cmd_kill,
+        "unkill": cmd_unkill,
         "smoke": cmd_smoke,
         "crash": cmd_crash,
     }

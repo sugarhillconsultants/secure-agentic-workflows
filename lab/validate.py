@@ -20,7 +20,6 @@ import json
 import secrets
 import shutil
 import sqlite3
-import subprocess
 import sys
 import tempfile
 import time
@@ -47,7 +46,6 @@ URL = {
 }
 APPROVALS = "http://localhost:8703"
 EDGE = "http://localhost:8704"
-COMPOSE = ["docker", "compose", "-f", str(LAB / "compose.yaml"), "--env-file", str(LAB / ".env")]
 
 
 def person(username: str, audience: str) -> str:
@@ -503,7 +501,7 @@ def case_7_missing_or_conflicting_evidence():
 
 def case_8_controller_outage():
     out = []
-    subprocess.run([*COMPOSE, "stop", "opa"], check=True, capture_output=True)  # noqa: S603
+    labctl.target.opa_stop()
     try:
         r = refusal("matters", person("bob", "mcp-matters"), "matters_search", {"party": "contoso"})
         out.append(("policy unavailable: a read is refused", "unavailable" in r, r[:120]))
@@ -511,11 +509,7 @@ def case_8_controller_outage():
         r = contain("honeytoken_disable", incident_id=incident, token_id="HT-01")  # noqa: S106
         out.append(("policy unavailable: containment is refused", "unavailable" in r, r[:120]))
     finally:
-        subprocess.run(  # noqa: S603
-            [*COMPOSE, "up", "-d", "--force-recreate", "--no-deps", "--wait", "opa"],
-            check=True,
-            capture_output=True,
-        )
+        labctl.target.opa_start()
     r = refusal("matters", person("bob", "mcp-matters"), "matters_search", {"party": "contoso"})
     out.append(("policy back: the read works again", r == "EXECUTED", r[:60]))
     return out

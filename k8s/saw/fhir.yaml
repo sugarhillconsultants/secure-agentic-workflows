@@ -1,0 +1,46 @@
+# FHIR store for Workflow B (M4a): HAPI FHIR, synthetic patients only. It has no authentication
+# of its own, so, as on the lab's internal `clinical` network, only the FHIR MCP server may
+# reach it and it may reach nothing (networkpolicy.yaml). No port-forward is ever opened to it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fhir
+  labels: {app: fhir}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: fhir}
+  template:
+    metadata:
+      labels: {app: fhir}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: fhir
+          image: hapiproject/hapi:v9.0.0-1@sha256:08afec00897a5813b165ff2e8b03ca075986493518bd7a279b9f7c0b89de152f
+          env:
+            - {name: JAVA_TOOL_OPTIONS, value: "-Xmx1g"}
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /fhir/metadata, port: http}
+            initialDelaySeconds: 40
+            periodSeconds: 10
+            failureThreshold: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 250m, memory: 1280Mi}
+            limits: {memory: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fhir
+spec:
+  selector: {app: fhir}
+  ports:
+    - {name: http, port: 8080, targetPort: http}

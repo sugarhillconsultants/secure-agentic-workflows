@@ -50,8 +50,9 @@ MATTERS_URL = "http://localhost:8701/mcp"
 FHIR_URL = "http://localhost:8706/mcp"
 RECORDS_URL = "http://localhost:8707/mcp"
 APPROVALS_URL = "http://localhost:8703"
-LLM_URL = os.environ.get("SAW_LLM_URL", "http://localhost:12434/engines/v1")
-LLM_MODEL = os.environ.get("SAW_LLM_MODEL", "ai/qwen2.5")
+# The local lab's Docker Model Runner, or the platform's vLLM when SAW_LAB_TARGET=eks (M5e).
+LLM_URL = os.environ.get("SAW_LLM_URL", labctl.target.llm_defaults()[0])
+LLM_MODEL = os.environ.get("SAW_LLM_MODEL", labctl.target.llm_defaults()[1])
 RUNS = LAB / "out" / "runs"
 # ADR 0003 (M5b): the orchestrator calls only these servers, offering exactly these tools.
 ALLOWLIST_FILE = LAB / "mcp-allowlist.json"

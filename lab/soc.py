@@ -223,7 +223,7 @@ def cmd_eval(args) -> int:
     from saw import evaluate as ev
     from saw import evaluate_soc, pg, soc_replay
 
-    if (LAB / "killswitch" / "ENGAGED").exists():
+    if labctl.target.kill_engaged():
         print("the kill switch is engaged: run `make lab-unkill` first")
         return 1
     folder = ROOT / "data" / "scenarios"

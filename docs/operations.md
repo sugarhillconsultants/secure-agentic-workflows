@@ -26,3 +26,19 @@
 
 - The lab's runs are mostly evaluation runs, so the drift objective compares like with like. In production the baseline would come from the gated evaluation and the comparison from real traffic, with a minimum run count before alerting (5 here).
 - Metrics are computed on demand from the records. A production deployment would export counters continuously (OpenTelemetry) and keep the same definitions.
+
+## The EKS evidence run (M5e, ADR 0021)
+
+The lab can also run on the self-hosted-llm-platform cluster, with the model served by its vLLM on a GPU node. One command at a time, in this order. The first two run in `~/self-hosted-llm-platform`, the rest in this repo.
+
+| Step | Command | What it does |
+|---|---|---|
+| 1 | `./scripts/up.sh` (platform) | EKS, network, Karpenter, KEDA: about 20 minutes, then about $0.31/hour |
+| 2 | `./scripts/vllm-smoke.sh --keep` (platform) | GPU node and vLLM, left running (about $0.80/hour on-demand) |
+| 3 | `make lab-down` | frees the lab's local ports |
+| 4 | `./scripts/eks-deploy.sh` | image to ECR, the lab into namespace `saw` |
+| 5 | `./scripts/eks-forward.sh start` | the usual localhost ports, now to the cluster |
+| 6 | `export SAW_LAB_TARGET=eks` | the lab CLIs use the cluster and vLLM |
+| 7 | `make lab-bootstrap`, `make lab-smoke`, `make lab-validate`, `make lab-gate-approve` | the evidence; the gate writes `data/gate-eks.json` |
+| 8 | `./scripts/eks-down.sh` | namespace and ECR repository deleted and verified |
+| 9 | `./scripts/down.sh`, then `./scripts/whats-running.sh` (platform) | everything else; must report nothing billing |
