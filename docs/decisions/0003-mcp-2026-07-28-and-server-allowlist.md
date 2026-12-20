@@ -19,3 +19,7 @@ Tools are reached over the Model Context Protocol. The current stable revision i
 
 - No dynamic discovery of new servers at runtime; adding one is a reviewed change.
 - The Enterprise-Managed Authorization extension (stable on the MCP blog) is the production pattern we emulate with Keycloak; SDK support is checked in M1.
+
+## As built (M5b, 2026-12-20)
+
+Built late (incident #17). `lab/mcp-allowlist.json` names each server's URL, token audience, server name and exact tool set; `saw.mcp_call.call_allowed` checks all four before every call, in the same session, so a server that gains a tool (for example a shell) or answers as another server is refused before the call. A test fails whenever a server's tools and the list disagree, which makes every tool change a reviewed change. Not yet done: signing the list, and pinning the digest of the lab-built server image; both are production-readiness items.

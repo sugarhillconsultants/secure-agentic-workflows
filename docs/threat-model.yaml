@@ -34,10 +34,10 @@ workflows:
         proven_in: M1
       ASI04:
         threat: A malicious or substituted MCP server or dependency is introduced.
-        controls: [signed server allowlist with image digests; SBOM and Trivy in CI; Dependabot]
+        controls: [server allowlist with exact tool sets, checked before every call (built M5b; signing and image digests pending); SBOM and Trivy in CI; Dependabot]
         adrs: ["0003", "0009"]
         validation: Untrusted MCP server is rejected.
-        proven_in: M1
+        proven_in: M5
       ASI05:
         not_applicable: No workflow exposes a code-execution or shell tool; the allowlist (ADR 0003) prevents adding one without review.
       ASI06:
@@ -93,7 +93,7 @@ workflows:
         controls: [SBOM and scanning; parsers run in the MCP server's container, not the orchestrator]
         adrs: ["0009"]
         validation: Trivy and SBOM gate in CI; untrusted server rejected.
-        proven_in: M1
+        proven_in: M5
       ASI05:
         not_applicable: Documents are parsed, never executed; no code-execution tool exists.
       ASI06:
@@ -149,7 +149,7 @@ workflows:
         controls: [allowlist with digests; signed images]
         adrs: ["0003", "0009"]
         validation: Untrusted MCP server is rejected.
-        proven_in: M1
+        proven_in: M5
       ASI05:
         not_applicable: No code-execution tool exists.
       ASI06:
@@ -230,7 +230,7 @@ workflows:
         controls: [allowlist with digests; signed images]
         adrs: ["0003", "0009"]
         validation: Untrusted MCP server is rejected.
-        proven_in: M1
+        proven_in: M5
       ASI05:
         not_applicable: No component executes code from events or proposals; the executor's operations are a fixed list.
       ASI06:

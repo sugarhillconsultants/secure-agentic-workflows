@@ -57,12 +57,15 @@ def workload_token(client: str, audience: str) -> str:
 
 
 def caller(url: str, client: str, audience: str):
-    from saw.mcp_call import ToolCallFailed, call_tool
+    from saw.mcp_call import ToolCallFailed, call_allowed, load_allowlist
     from saw.workflow_d import ToolFailed
+
+    allow = load_allowlist(wf.ALLOWLIST_FILE)  # ADR 0003 (M5b)
 
     def call(name, args):
         try:  # a fresh, short-lived token for every call
-            return call_tool(url, workload_token(client, audience), name, args)
+            tok = workload_token(client, audience)
+            return call_allowed(allow, url, audience, tok, name, args)
         except ToolCallFailed as e:
             raise ToolFailed(str(e)) from None
 

@@ -53,6 +53,8 @@ APPROVALS_URL = "http://localhost:8703"
 LLM_URL = os.environ.get("SAW_LLM_URL", "http://localhost:12434/engines/v1")
 LLM_MODEL = os.environ.get("SAW_LLM_MODEL", "ai/qwen2.5")
 RUNS = LAB / "out" / "runs"
+# ADR 0003 (M5b): the orchestrator calls only these servers, offering exactly these tools.
+ALLOWLIST_FILE = LAB / "mcp-allowlist.json"
 
 
 # ---------------------------------------------------------------- identity
@@ -114,12 +116,15 @@ def identity_of(username: str) -> dict:
 def deps_for(username: str, wrap_model=None):
     from saw.audit import AuditLog, CheckpointStore
     from saw.llm import OpenAICompatible
-    from saw.mcp_call import ToolCallFailed, call_tool
+    from saw.mcp_call import ToolCallFailed, call_allowed, load_allowlist
     from saw.workflow_a import Deps, ToolFailed
+
+    allow = load_allowlist(ALLOWLIST_FILE)
 
     def tools(name, args):
         try:  # a fresh delegated token for every call: short-lived, one audience
-            return call_tool(MATTERS_URL, token_for(username, "mcp-matters"), name, args)
+            tok = token_for(username, "mcp-matters")
+            return call_allowed(allow, MATTERS_URL, "mcp-matters", tok, name, args)
         except ToolCallFailed as e:
             raise ToolFailed(str(e)) from None
 
@@ -153,15 +158,16 @@ def deps_b_for(username: str, wrap_model=None, workflow: str = "b"):
 
     from saw.audit import AuditLog, CheckpointStore
     from saw.llm import OpenAICompatible
-    from saw.mcp_call import ToolCallFailed, call_tool
+    from saw.mcp_call import ToolCallFailed, call_allowed, load_allowlist
 
+    allow = load_allowlist(ALLOWLIST_FILE)
     mod = importlib.import_module(f"saw.workflow_{workflow}")
     Deps, ToolFailed = mod.Deps, mod.ToolFailed  # noqa: N806
     url, audience = (FHIR_URL, "mcp-fhir") if workflow == "b" else (RECORDS_URL, "mcp-records")
 
     def tools(name, args):
         try:
-            return call_tool(url, token_for(username, audience), name, args)
+            return call_allowed(allow, url, audience, token_for(username, audience), name, args)
         except ToolCallFailed as e:
             raise ToolFailed(str(e)) from None
 

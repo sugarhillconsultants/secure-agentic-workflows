@@ -1,0 +1,56 @@
+{
+  "_comment": "ADR 0003: the only MCP servers the orchestrator may call, and the exact tools each may offer. A server that isn't listed, answers as another server, or offers a tool that isn't listed (a new tool appearing, or a 'rug pull') is refused before any call. Changing this file is a reviewed change; tests/test_mcp_allowlist.py fails if a server's tools and this list disagree.",
+  "servers": {
+    "matters": {
+      "url": "http://localhost:8701/mcp",
+      "audience": "mcp-matters",
+      "server_name": "saw-mcp-matters",
+      "tools": [
+        "matters_open",
+        "matters_screen",
+        "matters_search"
+      ]
+    },
+    "idp": {
+      "url": "http://localhost:8702/mcp",
+      "audience": "mcp-idp",
+      "server_name": "saw-mcp-idp",
+      "tools": [
+        "containment_lift",
+        "edge_block_address",
+        "honeytoken_disable",
+        "idp_revoke_sessions",
+        "lab_restrict"
+      ]
+    },
+    "incidents": {
+      "url": "http://localhost:8705/mcp",
+      "audience": "mcp-incidents",
+      "server_name": "saw-mcp-incidents",
+      "tools": [
+        "incident_get",
+        "incidents_list"
+      ]
+    },
+    "fhir": {
+      "url": "http://localhost:8706/mcp",
+      "audience": "mcp-fhir",
+      "server_name": "saw-mcp-fhir",
+      "tools": [
+        "fhir_find_patient",
+        "fhir_patient_results",
+        "fhir_record_results"
+      ]
+    },
+    "records": {
+      "url": "http://localhost:8707/mcp",
+      "audience": "mcp-records",
+      "server_name": "saw-mcp-records",
+      "tools": [
+        "records_find_authorization",
+        "release_prepare",
+        "release_send"
+      ]
+    }
+  }
+}

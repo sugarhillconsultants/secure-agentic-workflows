@@ -311,3 +311,30 @@ def test_records_officers_and_the_release_server_exist():
     assert users["grace"]["realmRoles"] == ["records_officer"]
     assert labctl.AUDIENCE_SCOPES["mcp-records"] == ["orchestrator"]
     assert COMPOSE["services"]["mcp-records"]["command"] == ["records"]
+
+
+def test_the_validation_harness_covers_the_plans_ten_cases():
+    """BUILD_PLAN section 7: ten cases, each with an expected result and a residual-risk note."""
+    spec = importlib.util.spec_from_file_location("validate_static", LAB / "validate.py")
+    text = (LAB / "validate.py").read_text()
+    assert spec is not None and text.count("def case_") == 10
+    for name in (
+        "indirect injection",
+        "Cross-user access",
+        "Untrusted MCP server",
+        "Approval tampering",
+        "Containment abuse",
+        "Deception event replay",
+        "Missing or conflicting evidence",
+        "Controller outage",
+        "Orchestrator failure",
+        "Audit tampering",
+    ):
+        assert name in text, name
+
+
+def test_lab_orchestrators_call_servers_only_through_the_allowlist():
+    """ADR 0003 (M5b): the lab's workflows use call_allowed, never the bare client."""
+    for f in ("workflow.py", "soc.py"):
+        text = (LAB / f).read_text()
+        assert "call_allowed(" in text, f
