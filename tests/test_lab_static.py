@@ -347,3 +347,12 @@ def test_lab_orchestrators_call_servers_only_through_the_allowlist():
     for f in ("workflow.py", "soc.py"):
         text = (LAB / f).read_text()
         assert "call_allowed(" in text, f
+
+
+def test_event_windows_start_from_the_labs_clock():
+    """Incident #21: on EKS this machine's clock and the edge's can be seconds apart."""
+    for name in ("labctl.py", "validate.py"):
+        text = (LAB / name).read_text()
+        assert "time.time() - 1\n" not in text, name
+    assert (LAB / "labctl.py").read_text().count("lab_now() - 1") == 3
+    assert "labctl.lab_now() - 1" in (LAB / "validate.py").read_text()

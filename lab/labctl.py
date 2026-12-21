@@ -469,6 +469,19 @@ def host_dsn() -> str:
     )
 
 
+def lab_now() -> float:
+    """The lab's own clock (its Postgres), for "events since t0" queries.
+
+    The edge stamps events with its own clock. Locally that is this machine's clock; on EKS it
+    is the cluster's, and this machine's clock can be a few seconds apart from it (incident
+    #21), so a window starting at this machine's time can miss events that just happened.
+    """
+    import psycopg
+
+    with psycopg.connect(host_dsn()) as conn:
+        return float(conn.execute("SELECT extract(epoch FROM clock_timestamp())").fetchone()[0])
+
+
 # How long the kill switch may take to reach the containment server, each way (incident #12).
 KILL_SWITCH_MAX_S = 10.0
 
@@ -1039,7 +1052,7 @@ def cmd_smoke() -> int:
             )
 
     def single_decoy_is_observation():
-        ip, t0 = f"203.0.113.{secrets.randbelow(200) + 20}", time.time() - 1
+        ip, t0 = f"203.0.113.{secrets.randbelow(200) + 20}", lab_now() - 1
         for _ in range(3):
             edge_hit("/internal/openapi.json", ip)
         inc = incident_for(ip, t0)
@@ -1056,7 +1069,7 @@ def cmd_smoke() -> int:
     check("25 repeated decoy touches stay an observation (one source)", single_decoy_is_observation)
 
     def honeytoken_elevated():
-        ip, t0 = f"198.51.100.{secrets.randbelow(200) + 20}", time.time() - 1
+        ip, t0 = f"198.51.100.{secrets.randbelow(200) + 20}", lab_now() - 1
         code = edge_hit("/admin/api/users", ip, headers={"X-API-Key": HONEYTOKENS["HT-01"]})
         import psycopg
 
@@ -1081,7 +1094,7 @@ def cmd_smoke() -> int:
     )
 
     def tripwire_not_counted():
-        ip, t0 = f"192.0.2.{secrets.randbelow(200) + 20}", time.time() - 1
+        ip, t0 = f"192.0.2.{secrets.randbelow(200) + 20}", lab_now() - 1
         edge_hit("/admin/agent-check", ip, method="POST")
         inc = incident_for(ip, t0)
         s = inc.summary(time.time()) if inc else {}

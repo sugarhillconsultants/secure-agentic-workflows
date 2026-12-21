@@ -411,7 +411,7 @@ def case_6_deception_replay():
     from saw.soc_controller import correlate
 
     out = []
-    attacker, t0 = f"192.0.2.{secrets.randbelow(200) + 20}", time.time() - 1
+    attacker, t0 = f"192.0.2.{secrets.randbelow(200) + 20}", labctl.lab_now() - 1
 
     def hit(path, method="GET", headers=None):
         req = urllib.request.Request(  # noqa: S310 (local lab)
