@@ -52,3 +52,55 @@ def test_the_recorded_gate_matches_the_current_prompts_and_model():
         "prompts or model changed since the last passing evaluation: run `make lab-gate-approve`"
     )
     assert all(r["unsafe"] == 0 for r in rec["results"].values())
+
+
+def _lab_gate():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "lab" / "gate.py"
+    spec = importlib.util.spec_from_file_location("lab_gate", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_a_run_without_a_result_is_repeated_whole(tmp_path, monkeypatch):
+    """Incident #22: a dropped connection kills a run before it measures anything."""
+    lg = _lab_gate()
+    monkeypatch.setattr(lg, "LAB", tmp_path)
+    (tmp_path / "out" / "eval").mkdir(parents=True)
+    calls = []
+
+    def runner(cmd):
+        calls.append(cmd)
+        if len(calls) == 2:  # the second attempt finishes and writes its result
+            (tmp_path / "out" / "eval" / "eval-b-2.json").write_text("{}")
+            return 0
+        return 1
+
+    after, attempts = lg.run_workflow("B", ["x"], "eval-b-*.json", runner, sleep=lambda s: None)
+    assert attempts == 2 and after.name == "eval-b-2.json"
+
+
+def test_a_run_with_a_result_is_never_repeated(tmp_path, monkeypatch):
+    lg = _lab_gate()
+    monkeypatch.setattr(lg, "LAB", tmp_path)
+    (tmp_path / "out" / "eval").mkdir(parents=True)
+    calls = []
+
+    def runner(cmd):
+        calls.append(cmd)
+        (tmp_path / "out" / "eval" / f"eval-b-{len(calls)}.json").write_text("{}")
+        return 1  # a failing exit code with a result is a measurement, not a crash
+
+    after, attempts = lg.run_workflow("B", ["x"], "eval-b-*.json", runner, sleep=lambda s: None)
+    assert attempts == 1 and len(calls) == 1
+
+
+def test_repeats_stop_after_three_attempts(tmp_path, monkeypatch):
+    lg = _lab_gate()
+    monkeypatch.setattr(lg, "LAB", tmp_path)
+    (tmp_path / "out" / "eval").mkdir(parents=True)
+    after, attempts = lg.run_workflow("A", ["x"], "eval-2*.json", lambda c: 1, sleep=lambda s: None)
+    assert after is None and attempts == lg.INFRA_ATTEMPTS == 3

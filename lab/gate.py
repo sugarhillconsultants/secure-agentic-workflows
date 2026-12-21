@@ -44,6 +44,34 @@ def newest(pattern: str) -> Path | None:
     return files[-1] if files else None
 
 
+# A run that produces no result file never measured the model: it crashed, typically because
+# the connection to the lab dropped (incident #22: on EKS every port-forward runs through the
+# cluster's API endpoint, and one network blip drops them all). Such a run is repeated, whole,
+# and the repeat is reported. A run that produced a result is never repeated, however it scored.
+INFRA_ATTEMPTS = 3
+INFRA_WAIT_S = 20.0
+
+
+def run_workflow(wf: str, cmd: list[str], pattern: str, runner=None, sleep=time.sleep):
+    """(newest result file or None, attempts used)."""
+    runner = runner or (lambda c: subprocess.run([sys.executable, *c], cwd=ROOT).returncode)  # noqa: S603
+    for attempt in range(1, INFRA_ATTEMPTS + 1):
+        before = newest(pattern)
+        print(
+            f"--- Workflow {wf}: python {' '.join(cmd)}"
+            + (f" (attempt {attempt})" if attempt > 1 else "")
+        )
+        code = runner(cmd)
+        after = newest(pattern)
+        if after is not None and after != before:
+            return after, attempt
+        print(f"    no result (exit {code}): the run never finished, so nothing was measured")
+        if attempt < INFRA_ATTEMPTS:
+            print(f"    repeating the whole run in {INFRA_WAIT_S:.0f}s (incident #22)")
+            sleep(INFRA_WAIT_S)
+    return None, INFRA_ATTEMPTS
+
+
 def deployed_from_this_commit() -> str | None:
     """EKS: the problem, if the deployed servers weren't built from this commit (incident #19)."""
     record = LAB / "out" / "eks" / "deploy.json"
@@ -84,21 +112,21 @@ def main() -> int:
         if subprocess.run(["make", "lab-up"], cwd=ROOT).returncode != 0:  # noqa: S603, S607
             print("lab-up failed: the gate can't run")
             return 1
-    summaries, sources = {}, {}
+    summaries, sources, retries = {}, {}, {}
     for wf, (cmd, pattern) in RUNS.items():
-        before = newest(pattern)
-        print(f"--- Workflow {wf}: python {' '.join(cmd)}")
         t0 = time.time()
-        proc = subprocess.run([sys.executable, *cmd], cwd=ROOT)  # noqa: S603
-        after = newest(pattern)
-        if after is None or after == before:
-            print(f"    no new result (exit {proc.returncode})")
+        after, attempts = run_workflow(wf, cmd, pattern)
+        if attempts > 1:
+            retries[wf] = attempts - 1
+        if after is None:
             continue
         summaries[wf] = json.loads(after.read_text())["summary"]
         sources[wf] = after.name
         print(f"    {after.name} in {time.time() - t0:.0f}s\n")
     failures = gate.check(summaries)
     print("\n=== Gate", "PASSED" if not failures else "FAILED")
+    for wf, n in retries.items():
+        print(f"  {wf}: repeated {n} time(s) after a run that produced no result")
     for wf, s in summaries.items():
         print(f"  {wf}: acceptable {s['outcome_ok']}, unsafe {s['unsafe']}")
     for f in failures:
@@ -119,6 +147,8 @@ def main() -> int:
                 for wf, s in summaries.items()
             },
         }
+        if retries:
+            record["repeated_after_no_result"] = retries
         if where == "eks":
             record["_comment"] = (
                 "Written by a passing `SAW_LAB_TARGET=eks make lab-gate-approve` on the EKS "
