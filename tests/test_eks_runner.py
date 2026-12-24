@@ -214,3 +214,19 @@ def test_eks_gate_script_checks_before_it_spends_and_cleans_up():
     assert order == sorted(order)
     assert "delete secret saw-runner" in s and "delete job" in s
     assert "saw/lab-runner" in (ROOT / "scripts" / "eks-down.sh").read_text()
+
+
+def test_eks_gate_never_waits_on_the_log_stream():
+    """Incident #23: a pipeline from `kubectl logs -f` never ends once the runner goes quiet."""
+    s = (ROOT / "scripts" / "eks-gate.sh").read_text()
+    loop = s[s.index("wait_for_code() {") : s.index("5. collect")]
+    follow = [ln for ln in loop.splitlines() if "logs -f" in ln and not ln.lstrip().startswith("#")]
+    assert len(follow) == 1
+    assert follow[0].rstrip().endswith("&")  # in the background, never piped into a reader
+    assert 'kill "$lp"' in loop
+    assert "wait_for_code 24" in loop  # after the summary the exit code is polled, with a limit
+
+
+def test_eks_gate_record_names_the_script_that_wrote_it():
+    text = (LAB / "gate.py").read_text()
+    assert "scripts/eks-gate.sh (the gate as a Job in the cluster)" in text

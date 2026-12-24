@@ -164,9 +164,14 @@ def main() -> int:
         if retries:
             record["repeated_after_no_result"] = retries
         if where == "eks":
+            how = (
+                "scripts/eks-gate.sh (the gate as a Job in the cluster)"
+                if target.in_cluster()
+                else "`SAW_LAB_TARGET=eks make lab-gate-approve`"
+            )
             record["_comment"] = (
-                "Written by a passing `SAW_LAB_TARGET=eks make lab-gate-approve` on the EKS "
-                "serving target (M5e, ADR 0021). Evidence only: CI enforces data/gate.json."
+                f"Written by a passing run of {how} on the EKS serving target (M5e, ADR 0021). "
+                "Evidence only: CI enforces data/gate.json."
             )
             record["runner"] = "in-cluster" if target.in_cluster() else "operator machine"
             deployed = deploy_record().read_text()

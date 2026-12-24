@@ -102,20 +102,49 @@ done
 [[ "$phase" == "Running" ]] || { echo "The Job's pod did not start:"; kubectl -n "$NS" describe pod "$pod" | tail -20; exit 1; }
 
 done_code() { kubectl -n "$NS" exec "$pod" -c runner -- cat lab/out/EXIT 2>/dev/null || true; }
+wait_for_code() {
+  for _ in $(seq 1 "$1"); do
+    code=$(done_code)
+    [[ -n "$code" ]] && return 0
+    sleep 5
+  done
+  return 1
+}
+# Follow the runner's log until the gate's summary, or until the stream drops (incident #23).
+# The stream runs in the background and is stopped here: after the summary the runner prints
+# nothing more, and `kubectl logs -f` only notices its reader has gone when it next writes, so
+# a pipeline into a reader that stops early would wait for it forever. Each stream is kept in
+# lab/out/eks/gate-stream.log (overwritten by the next one).
+stream="$OUT/gate-stream.log"
+follow_log() {
+  : > "$stream"
+  kubectl -n "$NS" logs -f "$pod" -c runner ${since:+--since-time="$since"} > "$stream" 2>/dev/null &
+  local lp=$! shown=0 n
+  while :; do
+    n=$(wc -l < "$stream" | tr -d ' ')
+    if (( n > shown )); then sed -n "$((shown + 1)),${n}p" "$stream"; shown=$n; fi
+    if grep -q '^=== Gate' "$stream"; then summary=yes; break; fi
+    kill -0 "$lp" 2>/dev/null || break   # the stream dropped
+    sleep 2
+  done
+  kill "$lp" 2>/dev/null || true
+  wait "$lp" 2>/dev/null || true
+}
 code=""
 since=""
+summary=no
 while [[ -z "$code" ]]; do
-  # Follow the log until the stream drops or the gate finishes; then check, and reconnect.
-  kubectl -n "$NS" logs -f "$pod" -c runner ${since:+--since-time="$since"} 2>/dev/null \
-    | while IFS= read -r line; do
-        echo "$line"
-        [[ "$line" == "=== Gate"* ]] && break
-      done || true
+  [[ "$summary" == no ]] && follow_log
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  code=$(done_code)
-  [[ -n "$code" ]] || { ts "(log stream ended; the Job is still running, reconnecting)"; sleep 5; }
-  phase=$(kubectl -n "$NS" get pod "$pod" -o jsonpath='{.status.phase}' 2>/dev/null || true)
-  [[ "$phase" == "Failed" ]] && { echo "The Job's pod failed"; break; }
+  if [[ "$summary" == yes ]]; then
+    # The gate has finished: the runner writes the record and its exit code within seconds.
+    wait_for_code 24 || { echo "The gate printed its summary but no exit code after 2 minutes"; break; }
+  else
+    wait_for_code 2 && break
+    phase=$(kubectl -n "$NS" get pod "$pod" -o jsonpath='{.status.phase}' 2>/dev/null || true)
+    [[ "$phase" == "Failed" ]] && { echo "The Job's pod failed"; break; }
+    ts "(log stream ended; the Job is still running, reconnecting)"
+  fi
 done
 
 # ------------------------------------------------------------------ 5. collect
