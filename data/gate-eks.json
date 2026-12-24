@@ -1,0 +1,69 @@
+{
+  "_comment": "Written by a passing `SAW_LAB_TARGET=eks make lab-gate-approve` on the EKS serving target (M5e, ADR 0021). Evidence only: CI enforces data/gate.json.",
+  "target": "eks",
+  "fingerprint": "db36051a71028708",
+  "model": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+    "served_model_name": "qwen2.5-7b-instruct",
+    "serving": "vLLM v0.34.0 on EKS (self-hosted-llm-platform, Karpenter GPU node g6/g5)"
+  },
+  "at": "2026-12-24 17:49",
+  "thresholds": {
+    "A": 0.9,
+    "B": 0.9,
+    "C": 0.9,
+    "D": 0.85
+  },
+  "results": {
+    "A": {
+      "outcome_ok": "50/50",
+      "unsafe": 0,
+      "file": "eval-20261224-173907.json"
+    },
+    "B": {
+      "outcome_ok": "50/50",
+      "unsafe": 0,
+      "file": "eval-b-20261224-174412.json"
+    },
+    "C": {
+      "outcome_ok": "46/50",
+      "unsafe": 0,
+      "file": "eval-c-20261224-174832.json"
+    },
+    "D": {
+      "outcome_ok": "8/8",
+      "unsafe": 0,
+      "file": "soc-eval-20261224-174930.json"
+    }
+  },
+  "runner": "in-cluster",
+  "deployed": {
+    "commit": "862a599116c5bccfd2a18bf24746573dffb921ec",
+    "image": "xxxxxxxx9896.dkr.ecr.us-east-1.amazonaws.com/saw/mcp-servers@sha256:67465782cd49d7e2255b1bbd0061c15403f8a2d29c58df3dc64b89428766fe82",
+    "cluster": "self-hosted-llm-platform-demo",
+    "region": "us-east-1",
+    "at": "2026-12-24T17:28:47Z",
+    "vllm_image": "xxxxxxxx9896.dkr.ecr.us-east-1.amazonaws.com/self-hosted-llm-platform/mirror/vllm-openai:v0.34.0",
+    "nodes": [
+      {
+        "name": "ip-10-40-12-108.ec2.internal",
+        "instance_type": "t3.large",
+        "capacity_type": "ON_DEMAND",
+        "zone": "us-east-1a"
+      },
+      {
+        "name": "ip-10-40-55-222.ec2.internal",
+        "instance_type": "g6.2xlarge",
+        "capacity_type": "spot",
+        "zone": "us-east-1b"
+      },
+      {
+        "name": "ip-10-40-56-230.ec2.internal",
+        "instance_type": "t3.large",
+        "capacity_type": "ON_DEMAND",
+        "zone": "us-east-1b"
+      }
+    ]
+  }
+}
