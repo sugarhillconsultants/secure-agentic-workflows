@@ -356,3 +356,9 @@ def test_event_windows_start_from_the_labs_clock():
         assert "time.time() - 1\n" not in text, name
     assert (LAB / "labctl.py").read_text().count("lab_now() - 1") == 3
     assert "labctl.lab_now() - 1" in (LAB / "validate.py").read_text()
+
+
+def test_validation_report_says_where_it_ran():
+    text = (LAB / "validate.py").read_text()
+    assert 'f"Where: {where()}"' in text
+    assert "labctl.target.is_eks()" in text

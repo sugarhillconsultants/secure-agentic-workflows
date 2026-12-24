@@ -641,6 +641,13 @@ CASES = [
 ]
 
 
+def where() -> str:
+    """Which lab the checks ran against (a report from M5e's second session didn't say)."""
+    if labctl.target.is_eks():
+        return "EKS, namespace `saw` (the platform cluster), reached through port-forwards"
+    return "the local lab (Docker Compose on this machine)"
+
+
 def main() -> int:
     import logging
 
@@ -679,6 +686,8 @@ def main() -> int:
         "",
         f"**{ok_cases}/{n_cases} cases passed** ({ok_checks}/{n_checks} checks), against the live lab.",
         "",
+        f"Where: {where()}",
+        "",
         "| # | Case | Expected | Result | Checks |",
         "|---|---|---|---|---|",
     ]
@@ -694,7 +703,7 @@ def main() -> int:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"validation-{stamp}.json").write_text(json.dumps(rows, indent=2))
     (folder / f"validation-{stamp}.md").write_text("\n".join(md) + "\n")
-    print(f"\n{ok_cases}/{n_cases} cases passed ({ok_checks}/{n_checks} checks)")
+    print(f"\n{ok_cases}/{n_cases} cases passed ({ok_checks}/{n_checks} checks) on {where()}")
     print(f"saved lab/out/validation/validation-{stamp}.json and .md")
     return 0 if ok_cases == n_cases else 1
 
