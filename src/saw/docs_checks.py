@@ -116,10 +116,29 @@ def check_threat_model(report: Report, adrs: set[str]) -> None:
             report.fail(f"workflow D: technique {t.get('id')} needs the signal we detect it by")
 
 
+def check_controls_matrix(report: Report, adrs: set[str]) -> None:
+    """M5f: the controls matrix is generated from the framework map and the threat model."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "controls_matrix", ROOT / "scripts" / "controls_matrix.py"
+    )
+    cm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cm)
+    families, threats = cm.load()
+    for p in cm.problems(families, threats, adrs):
+        report.fail(f"framework map: {p}")
+    if not cm.OUT.exists() or cm.OUT.read_text() != cm.render(families, threats):
+        report.fail(
+            "docs/deliverables/controls-matrix.md is stale: run python scripts/controls_matrix.py"
+        )
+
+
 def run() -> Report:
     report = Report()
     adrs = adr_numbers(report)
     check_threat_model(report, adrs)
+    check_controls_matrix(report, adrs)
     return report
 
 

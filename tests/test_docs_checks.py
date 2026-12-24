@@ -78,3 +78,59 @@ def test_unproven_control_fails(sandbox):
     model["workflows"]["C"]["risks"]["ASI03"]["proven_in"] = "someday"
     _save(sandbox, model)
     assert any("proven_in" in e for e in docs_checks.run().errors)
+
+
+# ------------------------------------------------------------------ M5f: deliverables
+
+
+def _matrix():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "controls_matrix", docs_checks.ROOT / "scripts" / "controls_matrix.py"
+    )
+    cm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cm)
+    return cm
+
+
+def test_controls_matrix_is_current():
+    cm = _matrix()
+    families, threats = cm.load()
+    assert cm.OUT.read_text() == cm.render(families, threats)
+    assert cm.problems(families, threats, docs_checks.adr_numbers(docs_checks.Report())) == []
+
+
+def test_matrix_problems_are_caught():
+    cm = _matrix()
+    families, threats = cm.load()
+    adrs = docs_checks.adr_numbers(docs_checks.Report())
+    broken = [dict(f) for f in families]
+    broken[0] = {
+        **broken[0],
+        "adrs": ["9999"],
+        "evidence": ["no/such/file.md"],
+        "soc2": ["CC6.9"],
+    }
+    found = " ".join(cm.problems(broken, threats, adrs))
+    assert "ADR 9999 does not exist" in found
+    assert "evidence no/such/file.md does not exist" in found
+    assert "belongs to no control family" in found  # 0004 lost its family
+    assert "'CC6.9' is not in the key" in found
+
+
+def test_owasp_column_comes_from_the_threat_model():
+    cm = _matrix()
+    families, threats = cm.load()
+    identity = next(f for f in families if f["id"] == "identity-delegated")
+    assert "ASI03" in cm.owasp_for(identity, threats)
+
+
+def test_deliverables_make_no_compliance_claims():
+    """ADR 0001: never "compliant" or "certified"; the matrix says it is not a claim."""
+    folder = docs_checks.ROOT / "docs" / "deliverables"
+    for f in folder.glob("*.md"):
+        text = f.read_text().lower()
+        for word in ("compliant", "certified"):
+            assert word not in text, f"{f.name} says {word!r}"
+    assert "not a claim of compliance" in (folder / "controls-matrix.md").read_text()

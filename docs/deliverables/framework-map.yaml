@@ -1,0 +1,236 @@
+# Control families and the framework references they relate to (M5f).
+#
+# scripts/controls_matrix.py joins this file with docs/threat-model.yaml (which OWASP Agentic
+# Top 10 risks each family's ADRs answer, per workflow) to write controls-matrix.md. CI fails
+# when the matrix is stale, when a family cites an ADR that doesn't exist, when an ADR used by
+# the threat model belongs to no family, or when an evidence path doesn't exist.
+#
+# A reference here says "this control produces evidence relevant to that item". It is not a
+# claim of conformity, compliance or certification with any framework (ADR 0001).
+#
+# References, checked 2026-12-24:
+#   NIST AI RMF 1.0 (NIST AI 100-1, January 2023), Core subcategories: airc.nist.gov
+#   ISO/IEC 42001:2023 Annex A control numbers (titles paraphrased by secondary sources;
+#     confirm against a licensed copy)
+#   AICPA 2017 Trust Services Criteria, revised points of focus 2022 (TSP section 100),
+#     Common Criteria codes (titles paraphrased)
+
+version: 1
+families:
+  - id: identity-delegated
+    name: Delegated user identity, one audience per server
+    summary: >-
+      Each employee's sign-in token is exchanged (RFC 8693) for a short-lived token valid at
+      exactly one MCP server, never more than the employee's own rights. A sign-in token, or a
+      token for another server, is refused.
+    adrs: ["0004"]
+    nist_ai_rmf: [MEASURE 2.7]
+    iso_42001: [A.9.2]
+    soc2: [CC6.1, CC6.2, CC6.3]
+    evidence:
+      - docs/evidence/m1.md
+      - tests/test_tokens.py
+      - lab/validate.py  # case 2, cross-user access
+
+  - id: identity-workload
+    name: Workload identity for autonomous work
+    summary: >-
+      Autonomous SOC steps run as their own workload identities, each with only the roles its
+      step needs: the analyst can read but has no containment tool; only the executor can act,
+      and only after the controller allows it.
+    adrs: ["0012"]
+    nist_ai_rmf: [MEASURE 2.7, MAP 3.5]
+    iso_42001: [A.3.2]
+    soc2: [CC6.1, CC6.3]
+    evidence:
+      - docs/evidence/m3.md
+      - tests/test_tokens.py
+      - tests/test_workflow_d.py
+
+  - id: policy-as-code
+    name: Policy as code, failing closed
+    summary: >-
+      OPA decides every tool call from the workflow, the identity's roles, the tool and the
+      risk tier. Missing input, an unknown workflow or an unreachable policy engine means no.
+      Policies are tested, linted and checked against an independent oracle.
+    adrs: ["0005"]
+    nist_ai_rmf: [GOVERN 1.4, MEASURE 2.6]
+    iso_42001: [A.9.2, A.6.2.2]
+    soc2: [CC5.2, CC5.3, CC6.1]
+    evidence:
+      - policy/saw/authz.rego
+      - policy/saw/authz_test.rego
+      - tests/test_policy.py
+      - lab/validate.py  # case 8, controller outage
+
+  - id: approvals
+    name: Risk-tiered human approval and separation of duties
+    summary: >-
+      Actions are tiered by risk. Tier 2 needs a person with the right role who is not the
+      requester; tier 3 (records release) needs two different records officers. An approval is
+      bound to the exact action's hash, used once, and re-checked at execution time.
+    adrs: ["0006"]
+    nist_ai_rmf: [MAP 3.5, GOVERN 1.4]
+    iso_42001: [A.9.2, A.3.2]
+    soc2: [CC6.3, CC5.1]
+    evidence:
+      - docs/evidence/m2.md
+      - tests/test_approvals.py
+      - tests/test_approval_store.py
+      - lab/validate.py  # case 4, approval tampering
+
+  - id: separation-of-reasoning
+    name: The model proposes, code decides, the resource server re-checks
+    summary: >-
+      Model output is data, never instructions. Code checks every extracted value against the
+      source document; the controller accepts or rejects each proposed action; the MCP server
+      that owns the resource checks authority again before acting.
+    adrs: ["0013", "0018", "0019", "0020"]
+    nist_ai_rmf: [MEASURE 2.6, MANAGE 1.3]
+    iso_42001: [A.6.1.3, A.6.2.2]
+    soc2: [CC5.1, CC5.2]
+    evidence:
+      - docs/evidence/m4.md
+      - docs/evidence/m3.md
+      - tests/test_clinical.py
+      - tests/test_workflow_c.py
+      - lab/validate.py  # case 1, indirect injection
+
+  - id: execution-integrity
+    name: Execution integrity, exactly once
+    summary: >-
+      Each side effect carries an idempotency key recorded in the same transaction as the
+      effect; a crash after sending is recovered without a duplicate or half-done action.
+    adrs: ["0014"]
+    nist_ai_rmf: [MEASURE 2.6]
+    iso_42001: [A.6.2.6]
+    soc2: [CC7.5]
+    evidence:
+      - tests/test_outbox.py
+      - lab/validate.py  # case 9, orchestrator failure mid-action
+
+  - id: audit
+    name: Tamper-evident audit log
+    summary: >-
+      Every decision, approval and action is written to a hash-chained audit log with
+      checkpoints; an edited or truncated log is detected. An incident can be rebuilt from the
+      log alone. Export to a SIEM (OCSF JSON) is designed in ADR 0007 but not built here.
+    adrs: ["0007"]
+    nist_ai_rmf: [MEASURE 2.8, MANAGE 4.3]
+    iso_42001: [A.6.2.8]
+    soc2: [CC7.2, CC7.3]
+    evidence:
+      - tests/test_audit.py
+      - docs/evidence/m3.md  # the D-03 incident rebuilt from the audit log alone
+      - lab/validate.py  # case 10, audit tampering
+
+  - id: classification-egress
+    name: Data classification and egress control
+    summary: >-
+      Records carry provenance and classification; sensitive kinds leave only when the
+      authorization names them; a release goes only to the authorization's recipient.
+    adrs: ["0015"]
+    nist_ai_rmf: [MEASURE 2.7]
+    iso_42001: [A.7.5]
+    soc2: [CC6.7]
+    evidence:
+      - docs/evidence/m4.md
+      - tests/test_records_server.py
+
+  - id: containment-safety
+    name: Containment safety, graded deception, no hack-back
+    summary: >-
+      Deception signals are graded as evidence, never proof: one source is an observation,
+      automatic containment needs corroborated, fresh evidence. Blocks name only addresses in
+      the incident's evidence, never a shared office address, expire and can be rolled back.
+      The operator's kill switch stops all containment. Nothing reaches outside the lab.
+    adrs: ["0010", "0016"]
+    nist_ai_rmf: [MANAGE 2.4, MEASURE 2.6, MANAGE 4.1]
+    iso_42001: [A.9.4]
+    soc2: [CC7.3, CC7.4, CC7.5]
+    evidence:
+      - docs/evidence/m3.md
+      - docs/evidence/m5.md  # M5a comparison
+      - tests/test_containment.py
+      - tests/test_soc_grading.py
+      - lab/validate.py  # cases 5 and 6
+
+  - id: supply-chain
+    name: Supply chain and the MCP server allowlist
+    summary: >-
+      Only listed MCP servers, at their pinned address and audience and with exactly their
+      listed tools, may be called. Images are pinned by digest, dependencies by hash; CI scans
+      with Trivy and produces an SBOM; Dependabot proposes updates, which go through the gate.
+    adrs: ["0003", "0009"]
+    nist_ai_rmf: [GOVERN 6.1, MAP 4.1, MAP 4.2, MANAGE 3.1]
+    iso_42001: [A.10.3, A.4.4]
+    soc2: [CC7.1, CC8.1, CC9.2]
+    evidence:
+      - lab/mcp-allowlist.json
+      - tests/test_mcp_allowlist.py
+      - lab/images.lock.json
+      - lab/servers.lock.txt
+      - lab/validate.py  # case 3, untrusted MCP server
+
+  - id: model-lifecycle
+    name: Model lifecycle, regression gate and drift
+    summary: >-
+      Prompts and the pinned model are fingerprinted; CI fails when they change without a
+      passing gate on 50-case golden sets per workflow (0 unsafe required). Each serving target
+      gets its own record. In operation, each workflow's escalation rate must stay within 15
+      points of its evaluation baseline (drift).
+    adrs: ["0008"]
+    nist_ai_rmf: [MEASURE 2.3, MEASURE 2.4, MEASURE 2.5, MANAGE 4.1]
+    iso_42001: [A.6.2.4, A.6.2.5, A.6.2.6]
+    soc2: [CC8.1, CC7.2]
+    evidence:
+      - data/gate.json
+      - data/gate-eks.json
+      - tests/test_gate.py
+      - tests/test_observe.py
+      - docs/evidence/m5.md
+
+  - id: evaluation
+    name: Measured evaluation and validation, with residual risk
+    summary: >-
+      Results are case counts, observed outcomes, variability, limits and residual risk: the
+      five-way SOC comparison, the 10-case validation harness against the controls themselves
+      (not an attacker agent), and every failure logged as an incident with its fix.
+    adrs: ["0011", "0017"]
+    nist_ai_rmf: [MEASURE 1.1, MEASURE 2.7, MEASURE 3.1, MANAGE 2.3]
+    iso_42001: [A.6.2.4, A.8.4]
+    soc2: [CC4.1, CC4.2]
+    evidence:
+      - docs/evidence/m5.md
+      - docs/incidents.md
+      - lab/validate.py
+      - tests/test_compare.py
+
+  - id: orchestration
+    name: A fixed workflow graph, checkpointed
+    summary: >-
+      Each workflow is a fixed LangGraph graph with checkpoints in Postgres: the model can't add
+      steps or tools, and an interrupted run resumes where it stopped.
+    adrs: ["0002"]
+    nist_ai_rmf: [MANAGE 1.3]
+    iso_42001: [A.6.1.3]
+    soc2: [CC5.2]
+    evidence:
+      - tests/test_workflow_a.py
+      - tests/test_workflow_d.py
+
+  - id: deployment-hardening
+    name: Hardened deployment, proven on a second runtime
+    summary: >-
+      On EKS: every pod meets the restricted Pod Security profile; no pod gets a service
+      account token; the FHIR store's isolation is a NetworkPolicy proven enforced on the live
+      cluster; the server image is built from one recorded commit and deployed by digest.
+    adrs: ["0021"]
+    nist_ai_rmf: [MEASURE 2.3, MEASURE 2.7]
+    iso_42001: [A.6.2.5]
+    soc2: [CC6.6, CC7.1]
+    evidence:
+      - k8s/saw/networkpolicy.yaml
+      - tests/test_eks_static.py
+      - tests/test_eks_runner.py
+      - docs/evidence/m5.md
