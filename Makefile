@@ -1,4 +1,4 @@
-.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-doc lab-doc-resume lab-doc-show lab-doc-eval lab-release lab-release-resume lab-release-show lab-release-eval lab-kill lab-unkill lab-soc-replay lab-soc-incidents lab-soc-respond lab-soc-resume lab-soc-show lab-soc-timeline lab-soc-eval lab-soc-compare lab-validate lab-gate lab-gate-approve lab-metrics
+.PHONY: install check docs test lint policy opa sbom scan lab-env lab-preflight lab-pins lab-up lab-bootstrap lab-smoke lab-crash lab-lock lab-down lab-reset lab-llm-check lab-intake lab-resume lab-show lab-approvals lab-approve lab-reject lab-eval lab-doc lab-doc-resume lab-doc-show lab-doc-eval lab-release lab-release-resume lab-release-show lab-release-eval lab-kill lab-unkill lab-soc-replay lab-soc-incidents lab-soc-respond lab-soc-resume lab-soc-show lab-soc-timeline lab-soc-eval lab-soc-compare lab-validate lab-gate lab-gate-approve lab-metrics lab-runner-check
 
 # OPA is downloaded from the official GitHub release and verified against a pinned checksum
 # (ADR 0009). The checksums below were taken from the release's .sha256 files.
@@ -189,6 +189,23 @@ lab-release-eval:
 # Re-lock the MCP server image's dependencies (hashes for every platform).
 lab-lock:
 	uv pip compile lab/servers.in --python-version 3.12 --generate-hashes --universal -o lab/servers.lock.txt
+	uv pip compile lab/runner.in --python-version 3.12 --generate-hashes --universal -o lab/runner.lock.txt
+
+# M5e (incident #22): the in-cluster evaluation runner's image, tried for free against the local
+# lab before an EKS run. Same image, same relay, same read-only, non-root settings as the Job;
+# the relay points at the compose services and Docker Model Runner instead of the cluster's.
+# Runs one Workflow A case end to end. Needs `make lab-up` and `make lab-bootstrap`.
+RUNNER_RELAY = 8080=keycloak:8080,8181=opa:8181,$${LAB_POSTGRES_PORT:-15432}=postgres:5432,8701=mcp-matters:8000,8702=mcp-idp:8000,8703=approvals:8000,8704=edge:8000,8705=mcp-incidents:8000,8706=mcp-fhir:8000,8707=mcp-records:8000,12434=model-runner.docker.internal:80
+lab-runner-check:
+	docker build -q -f lab/runner.Dockerfile --build-arg SAW_COMMIT=$$(git rev-parse HEAD) -t saw/lab-runner:local .
+	docker run --rm --network saw-lab_default --read-only --tmpfs /tmp --tmpfs /app/lab/out:uid=10001 \
+	  --cap-drop ALL --security-opt no-new-privileges:true \
+	  -v "$(CURDIR)/lab/.env:/run/saw/secrets/env:ro" \
+	  -v "$(CURDIR)/lab/.secrets.json:/run/saw/secrets/secrets.json:ro" \
+	  -e SAW_ENV_FILE=/run/saw/secrets/env -e SAW_SECRETS_FILE=/run/saw/secrets/secrets.json \
+	  -e SAW_RELAY="$(RUNNER_RELAY)" \
+	  --entrypoint sh saw/lab-runner:local -c \
+	  'python lab/relay.py & sleep 2 && python lab/workflow.py eval --cases A-01,A-02'
 
 lab-down:
 	$(COMPOSE) down

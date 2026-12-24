@@ -27,3 +27,13 @@ Moving the lab must not quietly drop a guarantee the local lab gives: the FHIR s
 - Port-forwards bypass NetworkPolicy, as everywhere in Kubernetes. That is acceptable for an operator's lab session and is why the FHIR store gets none. A production deployment would put the orchestrator in the cluster, behind its own policies, with no port-forwards at all.
 - Every pod meets the restricted Pod Security profile, which the namespace enforces. Postgres and the FHIR store now run non-root with read-only root filesystems, locally too (`lab/compose.yaml`), so a local `make lab-up` exercises the same hardening before any money is spent. Keycloak's root filesystem stays writable: dev mode rebuilds its classes at start. That is the one Trivy exception, scoped to its manifest and explained in `.trivyignore.yaml`.
 - Keycloak runs in dev mode with an in-memory realm, as locally. This is a lab, not a reference production identity deployment.
+
+## Addendum: the gate runs inside the cluster (incident #22)
+
+The first EKS session showed that a long evaluation can't depend on port-forwards: they run through the cluster's API endpoint and dropped every few minutes, so the gate never finished, though smoke (44/44), validation (10/10) and a comparison round did.
+
+- **The gate runs as a Job in the `saw` namespace** (`k8s/runner/job.yaml`), started, followed and collected by `scripts/eks-gate.sh`, which deletes it afterwards.
+- **Same tools, same commit.** The runner image (`lab/runner.Dockerfile`) holds `lab/`, `src/` and `data/` from the commit the servers were built from. Its dependencies come from `lab/runner.lock.txt`, hashes enforced, wheels only. The gate inside checks the commit it was built from against the deploy record; the script has already checked the running server image against it.
+- **A relay sidecar instead of tunnels.** It listens on 127.0.0.1 inside the pod and gives the runner the same localhost addresses the operator's machine has, so the allowlist's URLs and Keycloak's issuer are unchanged. It has no route to the FHIR store.
+- **Least privilege.** No service account token, no AWS access, the restricted Pod Security profile, read-only root filesystems. Secrets are mounted from a Kubernetes Secret created for the run and deleted after it; `.dockerignore` keeps them out of every image. Without API access the runner can't read the kill switch, so the script checks it is released before starting.
+- **Tried locally first, for free.** `make lab-runner-check` runs the same image and relay against the local lab.

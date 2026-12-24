@@ -39,6 +39,9 @@ The lab can also run on the self-hosted-llm-platform cluster, with the model ser
 | 4 | `./scripts/eks-deploy.sh` | image to ECR, the lab into namespace `saw` |
 | 5 | `./scripts/eks-forward.sh start` | the usual localhost ports, now to the cluster |
 | 6 | `export SAW_LAB_TARGET=eks` | the lab CLIs use the cluster and vLLM |
-| 7 | `make lab-bootstrap`, `make lab-smoke`, `make lab-validate`, `make lab-gate-approve` | the evidence; the gate writes `data/gate-eks.json` |
-| 8 | `./scripts/eks-down.sh` | namespace and ECR repository deleted and verified |
+| 7 | `make lab-bootstrap`, `make lab-smoke`, `make lab-validate` | the short evidence, from this machine |
+| 7a | `./scripts/eks-gate.sh` | the regression gate, as a Job inside the cluster (incident #22); writes `data/gate-eks.json` |
+| 8 | `./scripts/eks-down.sh` | namespace and both ECR repositories deleted and verified |
 | 9 | `./scripts/down.sh`, then `./scripts/whats-running.sh` (platform) | everything else; must report nothing billing |
+
+Before a session, `make lab-runner-check` runs the runner image against the local lab (free); it should finish two Workflow A cases.

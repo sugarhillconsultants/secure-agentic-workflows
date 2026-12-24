@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +84,10 @@ def check(summaries: dict[str, dict[str, Any]]) -> list[str]:
 
 
 def gate_file(target: str = "local") -> Path:
-    return EKS_GATE_FILE if target == "eks" else GATE_FILE
+    if target == "eks":
+        # The in-cluster runner writes it somewhere writable; scripts/eks-gate.sh copies it here.
+        return Path(os.environ.get("SAW_GATE_EKS_FILE", EKS_GATE_FILE))
+    return GATE_FILE
 
 
 def recorded(target: str = "local") -> dict[str, Any]:

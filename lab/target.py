@@ -52,8 +52,16 @@ def llm_defaults() -> tuple[str, str]:
     return "http://localhost:12434/engines/v1", "ai/qwen2.5"
 
 
+def in_cluster() -> bool:
+    """True inside the in-cluster evaluation runner (k8s/runner/job.yaml, incident #22)."""
+    return is_eks() and os.environ.get("SAW_IN_CLUSTER") == "1"
+
+
 def secrets_file() -> Path:
     # Separate files: bootstrapping the EKS Keycloak must not overwrite the local lab's secrets.
+    # The in-cluster runner reads them from a mounted Secret (SAW_SECRETS_FILE).
+    if os.environ.get("SAW_SECRETS_FILE"):
+        return Path(os.environ["SAW_SECRETS_FILE"])
     return LAB / (".secrets-eks.json" if is_eks() else ".secrets.json")
 
 
@@ -101,6 +109,11 @@ def kill_release() -> None:
 
 
 def kill_engaged() -> bool:
+    if in_cluster():
+        # The runner has no kubectl and no API access by design. scripts/eks-gate.sh checks the
+        # switch is released before it starts the Job; engaged mid-run, containment is refused
+        # and the evaluation records that.
+        return False
     if is_eks():
         probe = exec_in("mcp-idp", "killswitch", "test", "-e", KILL_FILE, check=False)
         return probe.returncode == 0

@@ -1,0 +1,6 @@
+# Dependencies of the in-cluster evaluation runner (lab/runner.Dockerfile, M5e): the server
+# image's, plus the orchestrator's (LangGraph with Postgres checkpoints).
+# Regenerate the lock with: make lab-lock
+-r servers.in
+langgraph==1.3.5
+langgraph-checkpoint-postgres==3.3.0

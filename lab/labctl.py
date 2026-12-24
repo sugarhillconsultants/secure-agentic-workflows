@@ -35,7 +35,8 @@ sys.path.insert(0, str(LAB))
 
 import target  # noqa: E402  (local lab or EKS, M5e)
 
-ENV_FILE = LAB / ".env"
+# The in-cluster runner (M5e) mounts it from a Secret instead.
+ENV_FILE = Path(os.environ.get("SAW_ENV_FILE", LAB / ".env"))
 SECRETS_FILE = target.secrets_file()
 LOCK = json.loads((LAB / "images.lock.json").read_text())
 KC = "http://localhost:8080"

@@ -1,0 +1,93 @@
+# The regression gate, run inside the cluster (M5e, incident #22). Port-forwards from the
+# operator's machine dropped every few minutes during the first EKS gate run; this Job runs the
+# same tools next to the servers instead. Launched, watched and collected by scripts/eks-gate.sh,
+# which fills in the runner image's digest and the Postgres port, then deletes the Job.
+#
+# Two containers share the pod's network: `relay` listens on 127.0.0.1 and gives the runner the
+# same localhost addresses the operator's machine has (the allowlist's URLs, Keycloak's issuer),
+# and `runner` runs lab/gate.py unchanged. The FHIR store gets no route: the runner reaches it
+# only through the FHIR MCP server, as everywhere else. No service account token, no AWS access.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: saw-gate
+  namespace: saw
+  labels: {app.kubernetes.io/part-of: saw-lab}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 7200
+  template:
+    metadata:
+      labels: {app: lab-runner, saw.lab/db-client: "true", app.kubernetes.io/part-of: saw-lab}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # A native sidecar: starts first, stays up while the runner works, stops after it.
+        - name: relay
+          image: saw/lab-runner:local
+          restartPolicy: Always
+          command: ["python", "lab/relay.py"]
+          env:
+            - name: SAW_RELAY
+              value: >-
+                8080=keycloak:8080,8181=opa:8181,@PGPORT@=postgres:5432,
+                8701=mcp-matters:8000,8702=mcp-idp:8000,8703=approvals:8000,8704=edge:8000,
+                8705=mcp-incidents:8000,8706=mcp-fhir:8000,8707=mcp-records:8000,
+                18000=vllm.llm.svc.cluster.local:8000
+          startupProbe:
+            exec:
+              command: ["python", "-c", "import socket; socket.create_connection(('127.0.0.1', 18000), 2)"]
+            periodSeconds: 2
+            failureThreshold: 30
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+      containers:
+        - name: runner
+          image: saw/lab-runner:local
+          # Runs the gate, records its exit code, then waits for scripts/eks-gate.sh to copy the
+          # results out (it deletes the Job when done; the deadline above is the backstop).
+          command:
+            - sh
+            - -c
+            - python lab/gate.py --approve; echo $? > lab/out/EXIT; sleep 3600
+          env:
+            - {name: SAW_LAB_TARGET, value: eks}
+            - {name: SAW_IN_CLUSTER, value: "1"}
+            - {name: SAW_ENV_FILE, value: /run/saw/secrets/env}
+            - {name: SAW_SECRETS_FILE, value: /run/saw/secrets/secrets-eks.json}
+            - {name: SAW_DEPLOY_RECORD, value: /run/saw/deploy/deploy.json}
+            - {name: SAW_GATE_EKS_FILE, value: /app/lab/out/gate-eks.json}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - {name: out, mountPath: /app/lab/out}
+            - {name: tmp, mountPath: /tmp}
+            - {name: secrets, mountPath: /run/saw/secrets, readOnly: true}
+            - {name: deploy, mountPath: /run/saw/deploy, readOnly: true}
+      volumes:
+        - {name: out, emptyDir: {sizeLimit: 256Mi}}
+        - {name: tmp, emptyDir: {medium: Memory, sizeLimit: 64Mi}}
+        - name: secrets
+          secret:
+            secretName: saw-runner
+            items:
+              - {key: env, path: env}
+              - {key: secrets-eks.json, path: secrets-eks.json}
+        - {name: deploy, configMap: {name: saw-deploy-record}}

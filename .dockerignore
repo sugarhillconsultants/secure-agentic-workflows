@@ -3,6 +3,9 @@
 .bin
 lab/.env
 lab/.secrets.json
+lab/.secrets-eks.json
+lab/.secrets*
+lab/killswitch
 lab/out
 **/__pycache__
 **/*.egg-info

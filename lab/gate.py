@@ -15,6 +15,7 @@ this commit (scripts/eks-deploy.sh records it), and --approve writes data/gate-e
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -72,12 +73,25 @@ def run_workflow(wf: str, cmd: list[str], pattern: str, runner=None, sleep=time.
     return None, INFRA_ATTEMPTS
 
 
+def deploy_record() -> Path:
+    return Path(os.environ.get("SAW_DEPLOY_RECORD", LAB / "out" / "eks" / "deploy.json"))
+
+
 def deployed_from_this_commit() -> str | None:
     """EKS: the problem, if the deployed servers weren't built from this commit (incident #19)."""
-    record = LAB / "out" / "eks" / "deploy.json"
+    record = deploy_record()
     if not record.exists():
         return "no deploy record: run scripts/eks-deploy.sh"
     deployed = json.loads(record.read_text())
+    if target.in_cluster():
+        # Inside the runner (incident #22): the runner image carries the commit it was built
+        # from. scripts/eks-gate.sh has already checked the running server image against the
+        # record; the runner has no API access to check it again.
+        mine = os.environ.get("SAW_COMMIT", "unknown")
+        if deployed.get("commit") != mine:
+            theirs = deployed.get("commit", "?")[:12]
+            return f"deployed commit {theirs} is not the runner's {mine[:12]}"
+        return None
     head = subprocess.run(  # noqa: S603
         ["git", "rev-parse", "HEAD"],  # noqa: S607
         cwd=ROOT,
@@ -154,7 +168,8 @@ def main() -> int:
                 "Written by a passing `SAW_LAB_TARGET=eks make lab-gate-approve` on the EKS "
                 "serving target (M5e, ADR 0021). Evidence only: CI enforces data/gate.json."
             )
-            deployed = (LAB / "out" / "eks" / "deploy.json").read_text()
+            record["runner"] = "in-cluster" if target.in_cluster() else "operator machine"
+            deployed = deploy_record().read_text()
             # Account IDs are kept to their last 4 digits in committed files.
             deployed = re.sub(r"\b\d{8}(\d{4})\b", r"xxxxxxxx\1", deployed)
             record["deployed"] = json.loads(deployed)
