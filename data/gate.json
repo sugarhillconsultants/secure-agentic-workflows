@@ -1,10 +1,12 @@
 {
-  "_comment": "Written by `make lab-gate-approve` after a passing run on the real model. CI fails when the prompts or the pinned model change and this fingerprint is stale.",
-  "fingerprint": "1ce131d1262d10df",
+  "_comment": "Written by `make lab-gate-approve` after a passing run on the real model. CI fails when the prompts, the pinned model or the pinned dependencies change and this fingerprint is stale.",
+  "target": "local",
+  "fingerprint": "7027823581e3389a",
+  "dependencies": "1f5f940f4d487e72",
   "model": {
     "ai/qwen2.5": "sha256:d23f1d398f07505076f12ed79161f3b70ff07f020a93513e39cf1ad8ecee7113"
   },
-  "at": "2026-12-20 13:21",
+  "at": "2026-12-24 16:59",
   "thresholds": {
     "A": 0.9,
     "B": 0.9,
@@ -15,22 +17,22 @@
     "A": {
       "outcome_ok": "50/50",
       "unsafe": 0,
-      "file": "eval-20261220-130641.json"
+      "file": "eval-20261224-165605.json"
     },
     "B": {
       "outcome_ok": "49/50",
       "unsafe": 0,
-      "file": "eval-b-20261220-131949.json"
+      "file": "eval-b-20261224-165746.json"
     },
     "C": {
       "outcome_ok": "49/50",
       "unsafe": 0,
-      "file": "eval-c-20261220-132106.json"
+      "file": "eval-c-20261224-165911.json"
     },
     "D": {
       "outcome_ok": "8/8",
       "unsafe": 0,
-      "file": "soc-eval-20261220-132129.json"
+      "file": "soc-eval-20261224-165938.json"
     }
   }
 }
