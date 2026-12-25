@@ -1,6 +1,6 @@
 # Secure Enterprise Agentic AI — Governed Business Automation & Machine-Speed Cyber Defense
 
-`secure-agentic-workflows` · Sugarhill Consultants · MIT licence · Status: **Milestone 4 done; Milestone 5 in progress**
+`secure-agentic-workflows` · Sugarhill Consultants · MIT license · Status: **Milestone 5 done: the build plan (M0 to M5) is complete**
 
 A reference implementation of enterprise agentic AI in two domains that share one governance platform:
 
@@ -37,7 +37,7 @@ make check      # docs checks + tests + lint
 | M2 | Workflow A end to end: approvals service with revalidation · LangGraph orchestrator on a local model · 10-case golden set | **Done**: 25/25 live checks; golden set on Qwen 2.5 7B: 10/10 acceptable, **0 unsafe**; 164 tests in CI ([evidence](docs/evidence/m2.md)) |
 | M3 | Workflow D: Agentic SOAR with deception and governed containment | **Done**: 35/35 live checks; 8 scenarios on Qwen 2.5 7B: 8/8 effective, **0 unsafe**; one test per containment-abuse control; timeline from the audit log alone; 230 tests in CI ([evidence](docs/evidence/m3.md)) |
 | M4 | Workflows B and C (FHIR intake, records release) | **Done**: 43/43 live checks; on Qwen 2.5 7B, Workflow B 10/10 acceptable and Workflow C 10/10 acceptable, **0 unsafe** in both; every release approved by two records officers; 299 tests in CI ([evidence](docs/evidence/m4.md)) |
-| M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | In progress: M5a five-way comparison on Qwen (governed: 0 wrong actions, 0 users disrupted); M5b validation 10/10 cases live; M5c 50-case golden sets and a regression gate (passed on Qwen: 0 unsafe in all four workflows); M5d service level objectives and metrics; M5e on EKS with vLLM on an NVIDIA L4: smoke 44/44 with network isolation proven, regression gate passed with 0 unsafe; M5f client deliverables: executive brief, generated controls matrix (OWASP Agentic Top 10, NIST AI RMF, ISO/IEC 42001, SOC 2; not a compliance claim), architecture review pack, sample validation report, production-readiness checklist ([evidence](docs/evidence/m5.md), [deliverables](docs/deliverables/README.md)) |
+| M5 | Assurance: comparative evaluation vs rules-only SOAR, validation harness, EKS evidence run, client deliverables | Done: M5a five-way comparison on Qwen (governed: 0 wrong actions, 0 users disrupted); M5b validation 10/10 cases live; M5c 50-case golden sets and a regression gate (passed on Qwen: 0 unsafe in all four workflows); M5d service level objectives and metrics; M5e on EKS with vLLM on an NVIDIA L4: smoke 44/44 with network isolation proven, regression gate passed with 0 unsafe; M5f client deliverables: executive brief, generated controls matrix (OWASP Agentic Top 10, NIST AI RMF, ISO/IEC 42001, SOC 2; not a compliance claim), architecture review pack, sample validation report, production-readiness checklist; EKS run cost $4.72 as billed ([evidence](docs/evidence/m5.md), [deliverables](docs/deliverables/README.md)) |
 
 ## Workflow B: lab reports into the clinical record (M4)
 
