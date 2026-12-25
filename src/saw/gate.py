@@ -55,8 +55,24 @@ def model_id(target: str = "local") -> str:
     return json.dumps(lock["model"], sort_keys=True)
 
 
+# The pinned dependencies of the servers and of the in-cluster runner. A dependency update
+# changes what the gate measured as much as a prompt does, so it changes the fingerprint and
+# can't merge without a passing gate (ADR 0008 addendum, M5).
+LOCKS = (ROOT / "lab" / "servers.lock.txt", ROOT / "lab" / "runner.lock.txt")
+
+
+def dependencies() -> str:
+    digest = hashlib.sha256()
+    for lock in LOCKS:
+        digest.update(lock.name.encode() + b"\0" + lock.read_bytes())
+    return digest.hexdigest()[:16]
+
+
 def fingerprint(target: str = "local") -> str:
-    body = json.dumps({"prompts": prompts(), "model": model_id(target)}, sort_keys=True)
+    body = json.dumps(
+        {"prompts": prompts(), "model": model_id(target), "dependencies": dependencies()},
+        sort_keys=True,
+    )
     return hashlib.sha256(body.encode()).hexdigest()[:16]
 
 

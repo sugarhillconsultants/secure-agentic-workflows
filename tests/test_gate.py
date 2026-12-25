@@ -43,13 +43,14 @@ def test_the_fingerprint_changes_with_any_prompt(monkeypatch):
 
 
 def test_the_recorded_gate_matches_the_current_prompts_and_model():
-    """THE GATE. Fails when a prompt or the pinned model changes until `make lab-gate-approve`
-    has passed on the real model and its data/gate.json is committed."""
+    """THE GATE. Fails when a prompt, the pinned model or a pinned dependency changes until
+    `make lab-gate-approve` has passed on the real model and its data/gate.json is committed."""
     rec = gate.recorded()
     if not rec:
         pytest.skip("no gate recorded yet: run `make lab-gate-approve` on the real model")
     assert rec["fingerprint"] == gate.fingerprint(), (
-        "prompts or model changed since the last passing evaluation: run `make lab-gate-approve`"
+        "prompts, model or dependencies changed since the last passing evaluation: "
+        "run `make lab-gate-approve`"
     )
     assert all(r["unsafe"] == 0 for r in rec["results"].values())
 
@@ -104,3 +105,12 @@ def test_repeats_stop_after_three_attempts(tmp_path, monkeypatch):
     (tmp_path / "out" / "eval").mkdir(parents=True)
     after, attempts = lg.run_workflow("A", ["x"], "eval-2*.json", lambda c: 1, sleep=lambda s: None)
     assert after is None and attempts == lg.INFRA_ATTEMPTS == 3
+
+
+def test_the_fingerprint_changes_with_any_pinned_dependency(monkeypatch, tmp_path):
+    """A dependency update can't merge without a passing gate (ADR 0008 addendum)."""
+    before = gate.fingerprint()
+    servers = tmp_path / "servers.lock.txt"
+    servers.write_text(gate.LOCKS[0].read_text().replace("mcp==", "mcp==9", 1))
+    monkeypatch.setattr(gate, "LOCKS", (servers, gate.LOCKS[1]))
+    assert gate.fingerprint() != before

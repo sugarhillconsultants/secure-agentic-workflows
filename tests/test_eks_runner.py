@@ -155,11 +155,23 @@ def test_runner_image_installs_only_hashed_wheels_and_holds_no_secrets():
         assert path in ignored
 
 
+def _pins(name: str) -> dict[str, str]:
+    text = (LAB / name).read_text()
+    return dict(re.findall(r"^([a-z0-9][a-z0-9._-]*)==(\S+)", text, re.M))
+
+
 def test_runner_lock_pins_the_orchestrator_with_hashes():
     lock = (LAB / "runner.lock.txt").read_text()
-    for pkg in ("langgraph==1.3.5", "langgraph-checkpoint-postgres==3.3.0", "mcp==2.3.0"):
+    for pkg in ("langgraph==1.3.5", "langgraph-checkpoint-postgres==3.3.0"):
         assert pkg in lock
     assert lock.count("--hash=sha256:") > 50
+
+
+def test_runner_and_servers_use_the_same_versions():
+    """The runner imports the servers' code: every package both images install matches."""
+    servers, runner = _pins("servers.lock.txt"), _pins("runner.lock.txt")
+    assert set(servers) <= set(runner)
+    assert {k: v for k, v in runner.items() if k in servers} == servers
 
 
 # ------------------------------------------------------------------ gate and target in the runner

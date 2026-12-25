@@ -58,7 +58,7 @@ What this lab proves, and what an organization must add before running a design 
 | Pinned images and dependencies | Done | Images by digest, Python dependencies by hash, wheels only | Keep it |
 | Scanning and SBOM | Done | Trivy (vulnerabilities, secrets, misconfiguration) and an SPDX SBOM in CI | Gate deployments on the scan, with an exceptions process |
 | MCP server allowlist | Partial | Address, audience, name and exact tools pinned (validation case 3) | Sign the allowlist and the server images; verify signatures at deploy |
-| Dependency updates | Partial | Dependabot proposes them; they go through the gate | An owner and a schedule; security updates fast-tracked |
+| Dependency updates | Done | Dependabot proposes them; the pinned locks are part of the gate's fingerprint, so an update can't merge without a passing gate | An owner and a schedule; security updates fast-tracked |
 | Hardened Kubernetes deployment | Done | Restricted Pod Security profile; no service account tokens; read-only root filesystems except Keycloak in dev mode (M5e) | A production Keycloak image, built ahead of time, so every pod is read-only |
 | Orchestrator placement | Partial | The regression gate runs inside the cluster; other lab tools reach it through port-forwards from an operator's machine (incident #22) | Run the orchestrator inside the cluster, behind its own policies, with no port-forwards |
 | Secrets | Partial | Kubernetes Secrets created from a local file, per session | A secrets manager, with rotation |

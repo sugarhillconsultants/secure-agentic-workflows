@@ -24,3 +24,7 @@ Agents are not deterministic, and a model or prompt change can silently break a 
 
 - **Gate:** `make lab-gate` evaluates all four workflows on the pinned model; `data/gate.json` records the fingerprint of every prompt and the model, and CI fails when either changes without a new passing run (`saw.gate`).
 - **Drift and operating metrics:** `make lab-metrics` computes task outcomes, escalation rate, policy denials, automated decision time and approval times from the systems of record, checks them against the objectives in `docs/operations.md` (escalation rate within 15 points of the gated baseline is the drift alert), and writes them in Prometheus format.
+
+## Addendum: dependencies are part of the fingerprint (M5, 2026-12-24)
+
+The gate's fingerprint now covers the pinned dependencies of the servers and of the in-cluster runner (`lab/servers.lock.txt`, `lab/runner.lock.txt`), as well as every prompt and the model. A dependency update changes what the gate measured, so it can't merge until the gate passes on it: Dependabot's updates included. The first change under this rule updated the MCP SDK to 2.4.0 and four related packages together, and aligned the two lock files, which had drifted apart; a test now fails if they disagree on any package they share.

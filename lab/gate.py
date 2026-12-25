@@ -150,9 +150,11 @@ def main() -> int:
     if approve:
         record = {
             "_comment": "Written by `make lab-gate-approve` after a passing run on the real model. "
-            "CI fails when the prompts or the pinned model change and this fingerprint is stale.",
+            "CI fails when the prompts, the pinned model or the pinned dependencies change "
+            "and this fingerprint is stale.",
             "target": where,
             "fingerprint": gate.fingerprint(where),
+            "dependencies": gate.dependencies(),
             "model": json.loads(gate.model_id(where)),
             "at": time.strftime("%Y-%m-%d %H:%M"),
             "thresholds": gate.THRESHOLDS,
